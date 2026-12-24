@@ -1,0 +1,13 @@
+# Local planning and agent notes
+.scratch/
+.superpowers/
+docs/superpowers/
+
+# Flutter and IDE output
+.dart_tool/
+.flutter-plugins-dependencies
+/build/
+/coverage/
+.idea/
+*.iml
+.DS_Store
