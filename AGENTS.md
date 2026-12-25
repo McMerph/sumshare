@@ -8,7 +8,9 @@ Every feature must work on Android, iOS, macOS, and Windows before it is done. P
 
 ## Verifying
 
-Run `dart format lib test`, `flutter analyze`, and `flutter test` before calling a change done.
+Run `dart format lib test integration_test`, `flutter analyze`, and `flutter test` before calling a change done.
+
+Each push runs the same checks on GitHub, and `integration_test` on all four platforms. On a phone, `flutter test integration_test` uninstalls the app afterwards and deletes its groups. Run it in a copy with another application ID.
 
 ## Agent skills
 

@@ -43,6 +43,8 @@ It applies to all code we write or change, including platform code. Most of `and
 - Test what the code does, not how it does it. Tests for `lib/domain` use only the public methods of the `Group` class, so the code inside can change without breaking them.
 - Write expected amounts as plain numbers, such as `334`, that you worked out yourself. Don't calculate them in the test. A test that repeats the code's formula also repeats its mistakes.
 
-## Commits
+## Branches and commits
+
+Name branches as [Conventional Branch](https://conventional-branch.github.io) describes, such as `feature/record-repayments` or `chore/test-on-all-platforms`.
 
 Write commit messages as [Conventional Commits](https://www.conventionalcommits.org), following the default rules of [`@commitlint/config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional).
