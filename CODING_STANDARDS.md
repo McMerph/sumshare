@@ -23,6 +23,7 @@ It applies to all code we write or change, including platform code. Most of `and
 
 - Write a comment only for something the code can't show, such as a hidden trap, a limit set by an outside tool, or the reason for a surprising choice. If a reader would understand the code correctly without the comment, delete it.
 - Before writing a comment, try a clearer name or type.
+- In a review, list every comment the change adds, with the mistake someone would make without it. Delete the ones that have no such mistake.
 
 ## Screens
 
