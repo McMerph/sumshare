@@ -1,17 +1,16 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+
+import 'screens/sum_share_app.dart';
+import 'storage/sqlite_storage.dart';
 
 void main() {
-  runApp(const MainApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const SumShareApp(openStorage: _openStorage));
 }
 
-class MainApp extends StatelessWidget {
-  const MainApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(
-      title: 'SumShare',
-      home: Scaffold(body: Center(child: Text('Hello World!'))),
-    );
-  }
+Future<SqliteStorage> _openStorage() async {
+  final folder = await getApplicationSupportDirectory();
+  return SqliteStorage.open(path.join(folder.path, 'sumshare.db'));
 }

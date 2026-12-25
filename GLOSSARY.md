@@ -6,12 +6,17 @@ The words SumShare uses for sharing costs. Use them in the app, the code, and th
 
 **Group**
 
-People who track shared costs together in one currency, whether for a single event or over time.
+People who track shared costs together, whether for a single event or over time. A group uses one currency. It can also use none, for example to count points. The currency can be changed later at a **conversion rate**.
 
 **Participant**
 
 A person represented in a **group**, identified by a name unique within that group. Someone can add a participant by name even if that person has no **account** or never installs SumShare.
 _Avoid_: Member, user
+
+**You**
+
+The **participant** in a **group** who the person using this device picked as themselves. A group can have no "you".
+_Avoid_: Me, owner
 
 **Expense**
 
@@ -49,6 +54,16 @@ A **repayment** larger than the sender owes the **group** or larger than the gro
 **Record**
 
 An **expense**, **repayment**, or **write-off** kept in a **group**.
+
+**Note**
+
+Optional text on an **expense** or **repayment** that helps people tell it apart from others. It can also say how someone paid, such as "Sam paid $20 cash, $10 by card".
+_Avoid_: Comment
+
+**Conversion rate**
+
+How much one currency is worth in another when a **group** changes its currency, such as 1 USD = 150 JPY. The person making the change enters it.
+_Avoid_: Exchange rate
 
 **Minor unit**
 

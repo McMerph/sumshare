@@ -16,11 +16,17 @@ It applies to all code we write or change, including platform code. Most of `and
 
 - Never edit a file marked "Generated file". Flutter rewrites it.
 - `dart run flutter_launcher_icons` creates the app icons from `assets/icon`. Change the images there and run it again.
+- `dart run tool/update_currencies.dart` creates `lib/currencies/currency_data.dart` from Unicode CLDR. To update it, change the CLDR version in the script and run it again.
+- Flutter creates `lib/l10n/app_localizations*.dart` from the ARB files in `lib/l10n` whenever it builds. They are not tracked by git.
 
 ## Comments
 
 - Write a comment only for something the code can't show, such as a hidden trap, a limit set by an outside tool, or the reason for a surprising choice. If a reader would understand the code correctly without the comment, delete it.
 - Before writing a comment, try a clearer name or type.
+
+## Screens
+
+- Names can be very long, or one long word without spaces. Every screen must stay usable with them on small phones, in wide windows, and with large text. Add new screens to `test/screens/long_names_test.dart`.
 
 ## Money
 
@@ -28,6 +34,7 @@ It applies to all code we write or change, including platform code. Most of `and
 
 ## Tests
 
+- Use English for names and text in tests. Use another language only when the test is about it, such as checking the Russian screens.
 - Use test-driven development (TDD): write a failing test, then the code that makes it pass.
 - Name a test after what should happen.
 - Order each test as arrange, act, assert (AAA). Put a blank line before the checks, and don't label the parts with comments.

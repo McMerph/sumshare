@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'equal_split.dart';
 import 'expense.dart';
+import 'group_currency.dart';
 import 'participant.dart';
 import 'refusal.dart';
 import 'repayment.dart';
@@ -11,14 +12,32 @@ typedef Summary = ({int paid, int share, int balance});
 
 class Group {
   const Group({
+    required this.id,
+    required this.name,
+    this.currency = noCurrency,
+    this.youId,
     this.participants = const [],
     this.expenses = const [],
     this.repayments = const [],
   });
 
+  factory Group.create({
+    required int id,
+    required String name,
+    GroupCurrency currency = noCurrency,
+  }) => Group(id: id, name: _requireName(name), currency: currency);
+
+  final int id;
+  final String name;
+
+  final GroupCurrency currency;
+  final int? youId;
   final List<Participant> participants;
   final List<Expense> expenses;
   final List<Repayment> repayments;
+
+  Participant? get you =>
+      participants.where((participant) => participant.id == youId).firstOrNull;
 
   List<int> get _participantIds => [
     for (final participant in participants) participant.id,
@@ -73,6 +92,11 @@ class Group {
       Participant(id: _nextId(_participantIds), name: _availableName(name)),
     ],
   );
+
+  Group chooseYou(int participantId) {
+    _requireParticipants([participantId]);
+    return _copy(youId: participantId);
+  }
 
   Group renameParticipant(int id, String name) {
     _requireParticipants([id]);
@@ -274,16 +298,21 @@ class Group {
   }
 
   String _availableName(String name, {int? renamedId}) {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) {
-      throw const ChangeRefusedException(RefusalReason.nameEmpty);
-    }
+    final trimmed = _requireName(name);
     final taken = participants.any(
       (participant) =>
           participant.id != renamedId &&
           participant.name.toLowerCase() == trimmed.toLowerCase(),
     );
     if (taken) throw const ChangeRefusedException(RefusalReason.nameTaken);
+    return trimmed;
+  }
+
+  static String _requireName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const ChangeRefusedException(RefusalReason.nameEmpty);
+    }
     return trimmed;
   }
 
@@ -302,10 +331,15 @@ class Group {
   static int _nextId(Iterable<int> ids) => ids.fold(0, max) + 1;
 
   Group _copy({
+    int? youId,
     List<Participant>? participants,
     List<Expense>? expenses,
     List<Repayment>? repayments,
   }) => Group(
+    id: id,
+    name: name,
+    currency: currency,
+    youId: youId ?? this.youId,
     participants: List.unmodifiable(participants ?? this.participants),
     expenses: List.unmodifiable(expenses ?? this.expenses),
     repayments: List.unmodifiable(repayments ?? this.repayments),

@@ -6,10 +6,10 @@ import 'package:sumshare/domain/refusal.dart';
 const alexId = 1, samId = 2, joId = 3, kimId = 4;
 const everyoneIds = {alexId, samId, joId};
 
-Group friends() => const Group()
-    .addParticipant('Alex')
-    .addParticipant('Sam')
-    .addParticipant('Jo');
+Group friends() => Group.create(
+  id: 1,
+  name: 'Road trip',
+).addParticipant('Alex').addParticipant('Sam').addParticipant('Jo');
 
 Matcher isRefused(RefusalReason reason) => throwsA(
   isA<ChangeRefusedException>().having(
@@ -50,6 +50,55 @@ Group fourFriends() => friends()
     .spend('Lunch', {samId: 2000}, {kimId});
 
 void main() {
+  group('a new group', () {
+    test('keeps its details and has nobody marked as "you"', () {
+      final group = Group.create(
+        id: 7,
+        name: ' Road trip ',
+        currency: (code: 'JPY', decimalPlaces: 0),
+      );
+
+      expect(group.id, 7);
+      expect(group.name, 'Road trip');
+      expect(group.currency, (code: 'JPY', decimalPlaces: 0));
+      expect(group.youId, isNull);
+    });
+
+    test('can have no currency, which uses two decimal places', () {
+      final group = Group.create(id: 1, name: 'Card game');
+
+      expect(group.currency, (code: null, decimalPlaces: 2));
+    });
+
+    test('needs a name', () {
+      expect(
+        () => Group.create(id: 1, name: '  '),
+        isRefused(RefusalReason.nameEmpty),
+      );
+    });
+
+    test('keeps its details when something else changes', () {
+      final group = Group.create(
+        id: 7,
+        name: 'Road trip',
+        currency: (code: 'JPY', decimalPlaces: 0),
+      ).addParticipant('Alex').chooseYou(alexId).addParticipant('Sam');
+
+      expect(group.id, 7);
+      expect(group.name, 'Road trip');
+      expect(group.currency, (code: 'JPY', decimalPlaces: 0));
+      expect(group.youId, alexId);
+    });
+  });
+
+  test('"you" is someone in the group', () {
+    expect(friends().chooseYou(samId).youId, samId);
+    expect(
+      () => friends().chooseYou(9),
+      isRefused(RefusalReason.unknownParticipant),
+    );
+  });
+
   group('participants', () {
     test('need a unique name, ignoring case and surrounding spaces', () {
       expect(

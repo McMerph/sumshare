@@ -8,6 +8,8 @@ docs/superpowers/
 .flutter-plugins-dependencies
 /build/
 /coverage/
+/tmp/
+/lib/l10n/app_localizations*.dart
 .idea/
 *.iml
 .DS_Store

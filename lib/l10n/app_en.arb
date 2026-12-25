@@ -1,0 +1,53 @@
+{
+  "@@locale": "en",
+  "groups": "Groups",
+  "newGroup": "New group",
+  "noGroups": "A group is people who share costs, such as for a trip, a flat, or a dinner. Everything stays on this device.",
+  "noParticipants": "No participants yet",
+  "you": "You",
+  "groupsNotOpened": "Your groups couldn’t be opened.",
+  "updateNeeded": "Your groups were saved by a newer version of SumShare. Update the app to open them.",
+  "tryAgain": "Try again",
+  "groupName": "Name",
+  "groupNameExample": "Road trip",
+  "groupNameEmpty": "Add a name for the group.",
+  "currency": "Currency",
+  "noCurrency": "No currency",
+  "noCurrencyExample": "Amounts have no symbol, such as 90.00",
+  "typedCurrency": "Your own currency",
+  "usedInYourRegion": "Used in your region",
+  "searchCurrencies": "Search, such as euro or EUR",
+  "useTypedCurrency": "Use “{currency}”",
+  "@useTypedCurrency": {
+    "placeholders": {
+      "currency": { "type": "String" }
+    }
+  },
+  "forUnlistedCurrency": "For a currency that isn’t listed",
+  "participants": "Participants",
+  "yourName": "Your name",
+  "participantName": "Name",
+  "nameRepeated": "Someone else has this name. Change one of them.",
+  "addParticipant": "Add participant",
+  "removeParticipant": "Remove",
+  "removeNamedParticipant": "Remove {name}",
+  "@removeNamedParticipant": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "firstParticipantIsYou": "The first participant is you.",
+  "youAreNotInGroup": "You are not in this group.",
+  "create": "Create",
+  "groupNotSaved": "The group wasn’t saved. Try again.",
+  "discardGroup": "Discard this group?",
+  "typedTextWillBeLost": "What you typed will be lost.",
+  "keepEditing": "Keep editing",
+  "discard": "Discard",
+  "noExpenses": "No expenses yet.",
+  "languageName": "English",
+  "appSettings": "App settings",
+  "language": "Language",
+  "sameAsDevice": "Same as device",
+  "languageNotSaved": "The language wasn’t saved. Try again."
+}

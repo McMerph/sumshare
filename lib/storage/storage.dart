@@ -1,0 +1,16 @@
+import '../domain/group.dart';
+
+class SavedByNewerVersionException implements Exception {
+  const SavedByNewerVersionException();
+}
+
+abstract interface class Storage {
+  /// The newest group comes first.
+  Future<List<Group>> loadGroups();
+
+  Future<void> saveGroup(Group group);
+
+  Future<String?> loadLanguage();
+
+  Future<void> saveLanguage(String? language);
+}
