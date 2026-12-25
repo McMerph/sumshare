@@ -4,13 +4,13 @@ class SectionHeading extends StatelessWidget {
   const SectionHeading({
     super.key,
     required this.title,
-    required this.action,
-    required this.onAction,
+    this.action,
+    this.onAction,
   });
 
   final String title;
-  final String action;
-  final VoidCallback onAction;
+  final String? action;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -26,7 +26,8 @@ class SectionHeading extends StatelessWidget {
           ),
         ),
       ),
-      TextButton(onPressed: onAction, child: Text(action)),
+      if (action case final action?)
+        TextButton(onPressed: onAction, child: Text(action)),
     ],
   );
 }

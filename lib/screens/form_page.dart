@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import 'ask_first.dart';
 import 'closes_with_escape.dart';
 import 'column_page.dart';
 import 'problem_text.dart';
@@ -48,31 +49,34 @@ class FormPage extends StatelessWidget {
           child: Scaffold(
             body: AbsorbPointer(
               absorbing: isSaving,
-              child: SafeArea(
-                minimum: paddingWithoutStatusBar,
-                child: ColumnPage(
-                  title: title,
-                  leading: CloseButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  actions: [
-                    FilledButton(onPressed: onSave, child: Text(saveLabel)),
-                  ],
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (problem case final problem?)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                          child: ProblemText(problem),
-                        ),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                          child: child,
-                        ),
-                      ),
+              child: _HidesKeyboard(
+                child: SafeArea(
+                  minimum: paddingWithoutStatusBar,
+                  child: ColumnPage(
+                    title: title,
+                    leading: CloseButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                    actions: [
+                      FilledButton(onPressed: onSave, child: Text(saveLabel)),
                     ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (problem case final problem?)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                            child: ProblemText(problem),
+                          ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                            child: child,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -84,27 +88,38 @@ class FormPage extends StatelessWidget {
   }
 
   Future<void> _askToDiscard(BuildContext context) async {
-    final discards = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final texts = AppLocalizations.of(context);
-        return AlertDialog(
-          title: Text(discardQuestion),
-          content: Text(texts.typedTextWillBeLost),
-          actions: [
-            TextButton(
-              autofocus: true,
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(texts.keepEditing),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(texts.discard),
-            ),
-          ],
-        );
-      },
+    final texts = AppLocalizations.of(context);
+    final discards = await askFirst(
+      context,
+      question: discardQuestion,
+      explanation: texts.typedTextWillBeLost,
+      no: texts.keepEditing,
+      yes: texts.discard,
     );
-    if ((discards ?? false) && context.mounted) Navigator.of(context).pop();
+    if (discards && context.mounted) Navigator.of(context).pop();
+  }
+}
+
+class _HidesKeyboard extends StatelessWidget {
+  const _HidesKeyboard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    void hideKeyboard() => FocusScope.of(context).focusedChild?.unfocus();
+    return NotificationListener<ScrollStartNotification>(
+      onNotification: (scroll) {
+        final isFormScrolled = scroll.depth == 0;
+        if (isFormScrolled && scroll.dragDetails != null) hideKeyboard();
+        return false;
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: hideKeyboard,
+        child: child,
+      ),
+    );
   }
 }

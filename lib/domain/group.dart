@@ -48,6 +48,11 @@ class Group {
       ? participants.first.id
       : expenses.last.nextForLeftoverId;
 
+  Expense expenseWithId(int id) {
+    _requireRecord(id, expenses.map((expense) => expense.id));
+    return expenses.firstWhere((expense) => expense.id == id);
+  }
+
   List<Expense> get expensesNewestFirst => [...expenses]
     ..sort((first, second) {
       final byDate = second.date.compareTo(first.date);
@@ -134,14 +139,7 @@ class Group {
           .toList(),
       expenses: [
         for (final expense in expenses)
-          Expense(
-            id: expense.id,
-            title: expense.title,
-            date: expense.date,
-            position: expense.position,
-            note: expense.note,
-            contributions: expense.contributions,
-            shareByParticipantId: expense.shareByParticipantId,
+          expense.copyWith(
             firstForLeftoverId: passOn(expense.firstForLeftoverId),
             nextForLeftoverId: passOn(expense.nextForLeftoverId),
           ),
@@ -149,16 +147,55 @@ class Group {
     );
   }
 
-  EqualSplit splitOfNewExpense({
+  EqualSplit splitOfExpense({
+    int? editedExpenseId,
     required int total,
     required Set<int> sharedByIds,
   }) {
     _requireSharedBy(sharedByIds);
-    return splitEqually(
+    if (editedExpenseId == null) {
+      return splitEqually(
+        total: total,
+        sharedByIds: sharedByIds,
+        participantIds: _participantIds,
+        firstForLeftoverId: _nextForLeftoverId,
+      );
+    }
+    final split = _splitAgain(
+      expenseWithId(editedExpenseId),
+      total: total,
+      sharedByIds: sharedByIds,
+    );
+    final isLatest = editedExpenseId == expenses.last.id;
+    return (
+      shareByParticipantId: split.shareByParticipantId,
+      takesLeftoverIds: split.takesLeftoverIds,
+      nextForLeftoverId: isLatest
+          ? split.nextForLeftoverId
+          : _nextForLeftoverId,
+    );
+  }
+
+  EqualSplit _splitAgain(
+    Expense old, {
+    required int total,
+    required Set<int> sharedByIds,
+  }) {
+    final split = splitEqually(
       total: total,
       sharedByIds: sharedByIds,
       participantIds: _participantIds,
-      firstForLeftoverId: _nextForLeftoverId,
+      firstForLeftoverId: old.firstForLeftoverId,
+    );
+    final isSameSplit =
+        total == old.total &&
+        sharedByIds.length == old.shareByParticipantId.length &&
+        sharedByIds.every(old.shareByParticipantId.containsKey);
+    if (!isSameSplit) return split;
+    return (
+      shareByParticipantId: old.shareByParticipantId,
+      takesLeftoverIds: split.takesLeftoverIds,
+      nextForLeftoverId: old.nextForLeftoverId,
     );
   }
 
@@ -170,7 +207,7 @@ class Group {
     required Set<int> sharedByIds,
   }) {
     _checkExpense(title, contributions, sharedByIds);
-    final split = splitOfNewExpense(
+    final split = splitOfExpense(
       total: totalOf(contributions),
       sharedByIds: sharedByIds,
     );
@@ -200,22 +237,13 @@ class Group {
     required List<Contribution> contributions,
     required Set<int> sharedByIds,
   }) {
-    _requireRecord(id, expenses.map((expense) => expense.id));
+    final old = expenseWithId(id);
     _checkExpense(title, contributions, sharedByIds);
-    final old = expenses.firstWhere((expense) => expense.id == id);
-    final total = totalOf(contributions);
-    final sameSplit =
-        total == old.total &&
-        sharedByIds.length == old.shareByParticipantId.length &&
-        sharedByIds.every(old.shareByParticipantId.containsKey);
-    final newSplit = sameSplit
-        ? null
-        : splitEqually(
-            total: total,
-            sharedByIds: sharedByIds,
-            participantIds: _participantIds,
-            firstForLeftoverId: old.firstForLeftoverId,
-          );
+    final split = _splitAgain(
+      old,
+      total: totalOf(contributions),
+      sharedByIds: sharedByIds,
+    );
     final edited = Expense(
       id: id,
       title: title.trim(),
@@ -223,14 +251,34 @@ class Group {
       position: date == old.date ? old.position : _topPositionOn(date),
       note: note.trim(),
       contributions: contributions,
-      shareByParticipantId:
-          newSplit?.shareByParticipantId ?? old.shareByParticipantId,
+      shareByParticipantId: split.shareByParticipantId,
       firstForLeftoverId: old.firstForLeftoverId,
-      nextForLeftoverId: newSplit?.nextForLeftoverId ?? old.nextForLeftoverId,
+      nextForLeftoverId: split.nextForLeftoverId,
     );
     return _copy(
       expenses: [
         for (final expense in expenses) expense.id == id ? edited : expense,
+      ],
+    );
+  }
+
+  Group moveExpense(int id, {required int toIndex}) {
+    final date = expenseWithId(id).date;
+    final day = expensesNewestFirst
+        .where((expense) => expense.date == date)
+        .toList();
+    final idsInOrder = [
+      for (final expense in day)
+        if (expense.id != id) expense.id,
+    ]..insert(toIndex, id);
+    final positionById = {
+      for (final (index, expenseId) in idsInOrder.indexed)
+        expenseId: day[index].position,
+    };
+    return _copy(
+      expenses: [
+        for (final expense in expenses)
+          expense.copyWith(position: positionById[expense.id]),
       ],
     );
   }

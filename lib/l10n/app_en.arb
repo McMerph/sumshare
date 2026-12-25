@@ -47,10 +47,17 @@
   "noExpenses": "No expenses yet.",
   "addExpense": "Add expense",
   "newExpense": "New expense",
+  "editExpense": "Edit expense",
   "save": "Save",
   "amount": "Amount",
   "amountMissing": "Enter the amount.",
-  "amountUnreadable": "Enter the amount like this: {example}",
+  "amountTooLarge": "The amount can’t be more than {limit}.",
+  "@amountTooLarge": {
+    "placeholders": {
+      "limit": { "type": "String" }
+    }
+  },
+  "amountUnreadable": "This amount can’t be read. Type it like this: {example}",
   "@amountUnreadable": {
     "placeholders": {
       "example": { "type": "String" }
@@ -63,8 +70,6 @@
   "yesterday": "Yesterday",
   "note": "Note",
   "paidBy": "Paid by",
-  "severalPeoplePaid": "Several people paid",
-  "onePersonPaid": "One person paid",
   "sharedBy": "Shared by",
   "selectEveryone": "Select everyone",
   "clear": "Clear",
@@ -104,7 +109,32 @@
   },
   "expenseSaved": "Expense saved",
   "expenseNotSaved": "The expense wasn’t saved. Try again.",
+  "deleteExpense": "Delete expense",
+  "deleteExpenseQuestion": "Delete “{title}”?",
+  "@deleteExpenseQuestion": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "deleteExpenseExplanation": "{amount} will no longer count in anyone’s balance. This can’t be undone.",
+  "@deleteExpenseExplanation": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "expenseDeleted": "Expense deleted",
+  "expenseNotDeleted": "The expense wasn’t deleted. Try again.",
   "discardExpense": "Discard this expense?",
+  "discardChanges": "Discard your changes?",
+  "changeOrder": "Drag to change the order, or press {key}+↑ or {key}+↓",
+  "@changeOrder": {
+    "placeholders": {
+      "key": { "type": "String" }
+    }
+  },
+  "orderNotSaved": "The new order wasn’t saved. Try again.",
   "balances": "Balances",
   "records": "Records",
   "youAreOwed": "You are owed {amount}",

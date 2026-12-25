@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/screens/sum_share_app.dart';
 import 'package:sumshare/storage/storage.dart';
 
+const phone = Size(400, 800);
+const wideWindow = Size(1000, 700);
+
 Future<void> openAppWith(
   WidgetTester tester,
   Storage storage, {
@@ -37,13 +40,13 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
 }
 
 Future<void> tabTo(WidgetTester tester, Finder target) async {
-  for (var presses = 0; !_hasFocus(tester, target); presses++) {
+  for (var presses = 0; !hasFocus(tester, target); presses++) {
     if (presses == 20) fail('Tab never reached $target');
     await press(tester, LogicalKeyboardKey.tab);
   }
 }
 
-bool _hasFocus(WidgetTester tester, Finder target) {
+bool hasFocus(WidgetTester tester, Finder target) {
   final wanted = tester.element(target);
   final focused = FocusManager.instance.primaryFocus!.context!;
   var isInside = focused == wanted;

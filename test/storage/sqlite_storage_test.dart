@@ -184,19 +184,7 @@ void main() {
 
     test('keep their order within a day after a restart', () async {
       final group = spend(spend(friends(1), 'Breakfast', 900), 'Lunch', 900);
-      Group moveBreakfast(Group group, CalendarDate date) => group.editExpense(
-        1,
-        title: 'Breakfast',
-        date: date,
-        note: '',
-        contributions: const [Contribution(payerId: alexId, amount: 900)],
-        sharedByIds: const {alexId, samId, joId},
-      );
-      final breakfastOnTop = moveBreakfast(
-        moveBreakfast(group, CalendarDate(2026, 12, 24)),
-        CalendarDate(2026, 12, 25),
-      );
-      await storage.saveGroup(breakfastOnTop);
+      await storage.saveGroup(group.moveExpense(1, toIndex: 0));
 
       final saved = (await loadAfterRestart()).single;
 
@@ -260,10 +248,10 @@ void main() {
   });
 
   test('a chosen language survives a restart and can be cleared', () async {
-    await storage.saveLanguage('ru');
+    await storage.saveLanguage('en');
     await loadAfterRestart();
 
-    expect(await storage.loadLanguage(), 'ru');
+    expect(await storage.loadLanguage(), 'en');
 
     await storage.saveLanguage(null);
     await loadAfterRestart();
@@ -307,7 +295,7 @@ void main() {
       "INSERT INTO participants (group_id, id, name) VALUES (1, 1, 'Alex'), (1, 2, 'Sam')",
     );
     await database.execute('UPDATE groups SET you_id = 2');
-    await database.execute("UPDATE settings SET language = 'ru'");
+    await database.execute("UPDATE settings SET language = 'en'");
     await database.close();
 
     final updated = await SqliteStorage.open(file);
@@ -322,7 +310,7 @@ void main() {
     ]);
     expect(group.you!.name, 'Sam');
     expect(group.expenses, isEmpty);
-    expect(await updated.loadLanguage(), 'ru');
+    expect(await updated.loadLanguage(), 'en');
   });
 
   test(

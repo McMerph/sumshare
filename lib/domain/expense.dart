@@ -38,6 +38,22 @@ class Expense {
 
   int get total => totalOf(contributions);
 
+  Expense copyWith({
+    int? position,
+    int? firstForLeftoverId,
+    int? nextForLeftoverId,
+  }) => Expense(
+    id: id,
+    title: title,
+    date: date,
+    position: position ?? this.position,
+    note: note,
+    contributions: contributions,
+    shareByParticipantId: shareByParticipantId,
+    firstForLeftoverId: firstForLeftoverId ?? this.firstForLeftoverId,
+    nextForLeftoverId: nextForLeftoverId ?? this.nextForLeftoverId,
+  );
+
   bool involves(int participantId) =>
       shareByParticipantId.containsKey(participantId) ||
       contributions.any(

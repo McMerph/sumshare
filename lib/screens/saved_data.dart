@@ -10,6 +10,7 @@ class SavedData extends ChangeNotifier {
 
   final Future<Storage> Function() _openStorage;
   Storage? _storage;
+  Future<void> _lastSave = Future.value();
 
   LoadingState state = LoadingState.loading;
 
@@ -40,8 +41,34 @@ class SavedData extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveGroup(Group group) async {
+  Future<void> saveGroup(Group group) => _afterOtherSaves(() async {
     await _storage!.saveGroup(group);
+    _show(group);
+  });
+
+  Future<void> moveExpense(
+    int groupId,
+    int expenseId, {
+    required int toIndex,
+  }) => _afterOtherSaves(() async {
+    final before = groupWithId(groupId);
+    final moved = before.moveExpense(expenseId, toIndex: toIndex);
+    _show(moved);
+    try {
+      await _storage!.saveGroup(moved);
+    } on Exception {
+      _show(before);
+      rethrow;
+    }
+  });
+
+  Future<void> _afterOtherSaves(Future<void> Function() save) {
+    final saving = _lastSave.then((_) => save());
+    _lastSave = saving.then((_) {}, onError: (_) {});
+    return saving;
+  }
+
+  void _show(Group group) {
     final isNew = groups.every((saved) => saved.id != group.id);
     groups = List.unmodifiable([
       if (isNew) group,

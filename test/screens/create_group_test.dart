@@ -466,7 +466,7 @@ void main() {
   testWidgets('changing the window width keeps everything typed', (
     tester,
   ) async {
-    await resize(tester, const Size(1000, 700));
+    await resize(tester, wideWindow);
     await startGroup(tester);
     await type(tester, 0, 'Road trip');
     await tap(tester, 'US Dollar');
@@ -476,7 +476,7 @@ void main() {
     expect(find.text('phil'), findsOne);
 
     await tap(tester, 'Philippine Peso');
-    await resize(tester, const Size(1000, 700));
+    await resize(tester, wideWindow);
 
     expect(typed(tester, 0), 'Road trip');
     expect(find.text('Philippine Peso'), findsOne);
@@ -541,52 +541,16 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    testWidgets('everything fits in Russian with large text, $brightness', (
+    testWidgets('the device decides between light and dark, $brightness', (
       tester,
     ) async {
-      tester.platformDispatcher
-        ..platformBrightnessTestValue = brightness
-        ..textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearAllTestValues);
-      await resize(tester, const Size(320, 640));
-      await openAppWith(
-        tester,
-        storage,
-        deviceLocale: const Locale('ru', 'RU'),
-      );
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      await openAppWith(tester, storage);
 
       expect(
-        find.text(
-          'Группа — это люди, у которых есть общие расходы, например на '
-          'поездку, квартиру или ужин. Всё хранится на этом устройстве.',
-        ),
-        findsOne,
-      );
-
-      await tap(tester, 'Новая группа');
-      await tap(tester, 'Создать');
-
-      expect(find.text('Введите название группы.'), findsOne);
-
-      await type(tester, 0, 'Поездка');
-      await tap(tester, 'Российский рубль');
-      await tester.enterText(find.byType(TextField).last, 'филип');
-      await tester.pumpAndSettle();
-      await tap(tester, 'Филиппинский песо');
-      await tap(tester, 'Создать');
-
-      expect(find.text('Филиппинский песо'), findsOne);
-      expect(find.text('Пока нет участников'), findsOne);
-      expect(
-        Theme.of(tester.element(find.text('Пока нет участников'))).brightness,
+        Theme.of(tester.element(find.text('Groups'))).brightness,
         brightness,
       );
     });
   }
-
-  testWidgets('other languages fall back to English', (tester) async {
-    await openAppWith(tester, storage, deviceLocale: const Locale('fr', 'FR'));
-
-    expect(find.text('Groups'), findsOne);
-  });
 }

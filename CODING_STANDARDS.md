@@ -35,7 +35,7 @@ It applies to all code we write or change, including platform code. Most of `and
 
 ## Tests
 
-- Use English for names and text in tests. Use another language only when the test is about it, such as checking the Russian screens.
+- Use only English in tests, for names, typed text, and the app's language. Don't test translations.
 - Use test-driven development (TDD): write a failing test, then the code that makes it pass.
 - Name a test after what should happen.
 - Order each test as arrange, act, assert (AAA). Put a blank line before the checks, and don't label the parts with comments.

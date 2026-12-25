@@ -23,6 +23,9 @@ Matcher isRefused(RefusalReason reason) => throwsA(
 );
 
 extension on Group {
+  Iterable<String> get titlesNewestFirst =>
+      expensesNewestFirst.map((expense) => expense.title);
+
   Group spend(
     String title,
     Map<int, int> paid, [
@@ -279,7 +282,7 @@ void main() {
       group = spendOn(group, CalendarDate(2027, 1, 2), 'Flight');
       group = spendOn(group, thursday, 'Fuel');
 
-      expect(group.expensesNewestFirst.map((expense) => expense.title), [
+      expect(group.titlesNewestFirst, [
         'Flight',
         'Lunch',
         'Breakfast',
@@ -291,11 +294,11 @@ void main() {
     test('show how a new one would be split before it is added', () {
       final group = friends().spend('Breakfast', {alexId: 1000});
 
-      final uneven = group.splitOfNewExpense(
+      final uneven = group.splitOfExpense(
         total: 1001,
         sharedByIds: {samId, joId},
       );
-      final even = group.splitOfNewExpense(
+      final even = group.splitOfExpense(
         total: 1000,
         sharedByIds: {samId, joId},
       );
@@ -454,8 +457,6 @@ void main() {
         contributions: const [Contribution(payerId: alexId, amount: 1000)],
         sharedByIds: everyoneIds,
       );
-      Iterable<String> titles(Group group) =>
-          group.expensesNewestFirst.map((expense) => expense.title);
       final movedAwayAndBack = withBreakfastOn(thursday).editExpense(
         1,
         title: 'Breakfast',
@@ -465,8 +466,81 @@ void main() {
         sharedByIds: everyoneIds,
       );
 
-      expect(titles(withBreakfastOn(friday)), ['Dinner', 'Lunch', 'Breakfast']);
-      expect(titles(movedAwayAndBack), ['Breakfast', 'Dinner', 'Lunch']);
+      expect(withBreakfastOn(friday).titlesNewestFirst, [
+        'Dinner',
+        'Lunch',
+        'Breakfast',
+      ]);
+      expect(movedAwayAndBack.titlesNewestFirst, [
+        'Breakfast',
+        'Dinner',
+        'Lunch',
+      ]);
+    });
+
+    test('moving one within its day changes only the order in the list', () {
+      final group = fourMeals();
+      final lunchOnTop = group.moveExpense(2, toIndex: 0);
+      final dinnerLast = group.moveExpense(4, toIndex: 3);
+
+      expect(group.titlesNewestFirst, [
+        'Dinner',
+        'Coffee',
+        'Lunch',
+        'Breakfast',
+      ]);
+      expect(lunchOnTop.titlesNewestFirst, [
+        'Lunch',
+        'Dinner',
+        'Coffee',
+        'Breakfast',
+      ]);
+      expect(dinnerLast.titlesNewestFirst, [
+        'Coffee',
+        'Lunch',
+        'Breakfast',
+        'Dinner',
+      ]);
+      expect(lunchOnTop.balanceByParticipantId, group.balanceByParticipantId);
+    });
+
+    test('moving one leaves the other days as they were', () {
+      final group = threeMeals()
+          .addExpense(
+            title: 'Fuel',
+            date: thursday,
+            contributions: const [Contribution(payerId: alexId, amount: 900)],
+            sharedByIds: everyoneIds,
+          )
+          .addExpense(
+            title: 'Hotel',
+            date: thursday,
+            contributions: const [Contribution(payerId: alexId, amount: 900)],
+            sharedByIds: everyoneIds,
+          )
+          .moveExpense(4, toIndex: 0);
+
+      expect(group.titlesNewestFirst, [
+        'Dinner',
+        'Lunch',
+        'Breakfast',
+        'Fuel',
+        'Hotel',
+      ]);
+    });
+
+    test('moving one does not change who is next for a leftover', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .moveExpense(1, toIndex: 0)
+          .spend('Dinner', {alexId: 1000});
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 333,
+        samId: 333,
+        joId: 334,
+      });
     });
 
     test('a new total splits only that expense again', () {
@@ -550,6 +624,51 @@ void main() {
         samId: 334,
         joId: 333,
       });
+    });
+
+    test('shows how it would be split before it is saved', () {
+      final group = threeMeals();
+
+      final lunchForTwo = group.splitOfExpense(
+        editedExpenseId: 2,
+        total: 1001,
+        sharedByIds: {alexId, joId},
+      );
+      final unchangedDinner = group.splitOfExpense(
+        editedExpenseId: 3,
+        total: 1000,
+        sharedByIds: everyoneIds,
+      );
+
+      expect(lunchForTwo.shareByParticipantId, {alexId: 500, joId: 501});
+      expect(lunchForTwo.takesLeftoverIds, {joId});
+      expect(unchangedDinner.shareByParticipantId, {
+        alexId: 333,
+        samId: 333,
+        joId: 334,
+      });
+      expect(unchangedDinner.takesLeftoverIds, {joId});
+    });
+
+    test('shows who is really next, also when an older one is edited', () {
+      int nextAfterEditing(Group group, int expenseId, int total) => group
+          .splitOfExpense(
+            editedExpenseId: expenseId,
+            total: total,
+            sharedByIds: everyoneIds,
+          )
+          .nextForLeftoverId;
+      final twoMeals = friends().spend('Breakfast', {alexId: 1000}).spend(
+        'Lunch',
+        {alexId: 1000},
+      );
+      final kimJoinedLater = threeMeals().addParticipant('Kim');
+
+      expect(nextAfterEditing(twoMeals, 1, 1000), joId);
+      expect(nextAfterEditing(twoMeals, 1, 1100), joId);
+      expect(nextAfterEditing(twoMeals, 2, 1000), joId);
+      expect(nextAfterEditing(twoMeals, 2, 1100), alexId);
+      expect(nextAfterEditing(kimJoinedLater, 3, 1000), alexId);
     });
 
     test('changing who shares it splits only that expense again', () {
@@ -721,6 +840,7 @@ void main() {
       ),
       unknown,
     );
+    expect(() => group.moveExpense(9, toIndex: 0), unknown);
     expect(() => group.deleteExpense(9), unknown);
     expect(
       () => group.editRepayment(9, fromId: samId, toId: alexId, amount: 1000),

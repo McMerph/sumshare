@@ -9,74 +9,80 @@ import '../domain/refusal.dart';
 import '../l10n/app_localizations.dart';
 import 'amount_field.dart';
 import 'amount_format.dart';
+import 'ask_first.dart';
 import 'form_page.dart';
 import 'large_amount.dart';
 import 'leftover_explanation.dart';
 import 'participant_dot.dart';
-import 'payer_chips.dart';
 import 'payer_row.dart';
 import 'problem_text.dart';
 import 'saved_data.dart';
 import 'section_heading.dart';
 import 'shared_by_list.dart';
+import 'show_message.dart';
 import 'shown_date.dart';
 import 'shown_name.dart';
 import 'title_and_date.dart';
 
-class NewExpenseScreen extends StatefulWidget {
-  const NewExpenseScreen({
+class ExpenseScreen extends StatefulWidget {
+  const ExpenseScreen({
     super.key,
     required this.savedData,
     required this.groupId,
+    this.expenseId,
   });
 
   final SavedData savedData;
   final int groupId;
 
+  final int? expenseId;
+
   @override
-  State<NewExpenseScreen> createState() => _NewExpenseScreenState();
+  State<ExpenseScreen> createState() => _ExpenseScreenState();
 }
 
-enum _Problem { amountMissing, titleEmpty, nobodyShares, notSaved }
+enum _Problem { amountMissing, titleEmpty, nobodyShares, notSaved, notDeleted }
 
-class _NewExpenseScreenState extends State<NewExpenseScreen> {
+class _ExpenseScreenState extends State<ExpenseScreen> {
   final _title = TextEditingController();
   final _titleFocus = FocusNode();
   final _note = TextEditingController();
   final _sharedByKey = GlobalKey();
-  final _onlyAmount = AmountField();
-  late final _fieldByParticipantId = {
-    for (final participant in _group.participants)
-      participant.id: AmountField(),
+  late final _paidFieldByParticipantId = {
+    for (final participant in _groupAtStart.participants)
+      participant.id: AmountField(_amounts),
   };
 
   var _date = today;
-  late var _payerId = _group.youId ?? _group.participants.first.id;
-  var _severalPaid = false;
   late var _sharedByIds = _everyoneIds;
 
   late final List<Object?> _contentAtStart;
   _Problem? _problem;
   var _isSaving = false;
 
-  Group get _group => widget.savedData.groupWithId(widget.groupId);
+  late final _groupAtStart = _latestGroup;
+  late final _amounts = AmountFormat(_groupAtStart.currency);
 
-  AmountFormat get _amounts => AmountFormat(_group.currency);
+  Group get _latestGroup => widget.savedData.groupWithId(widget.groupId);
 
   Set<int> get _everyoneIds => {
-    for (final participant in _group.participants) participant.id,
+    for (final participant in _groupAtStart.participants) participant.id,
   };
 
-  Map<int, AmountField> get _usedFieldByPayerId =>
-      _severalPaid ? _fieldByParticipantId : {_payerId: _onlyAmount};
+  int get _defaultPayerId =>
+      _groupAtStart.youId ?? _groupAtStart.participants.first.id;
 
-  AmountField? get _unreadableField => _usedFieldByPayerId.values
-      .firstWhereOrNull((field) => _amounts.parse(field.text) == null);
+  AmountField get _firstPayerField =>
+      _paidFieldByParticipantId[_contributions.firstOrNull?.payerId ??
+          _defaultPayerId]!;
+
+  AmountField? get _unreadableField => _paidFieldByParticipantId.values
+      .firstWhereOrNull((field) => field.amount == null);
 
   List<Contribution> get _contributions => [
     for (final MapEntry(key: payerId, value: field)
-        in _usedFieldByPayerId.entries)
-      if (_amounts.parse(field.text) case final amount? when amount > 0)
+        in _paidFieldByParticipantId.entries)
+      if (field.amount case final amount? when amount > 0)
         Contribution(payerId: payerId, amount: amount),
   ];
 
@@ -85,7 +91,11 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
     _note.text.trim(),
     _date,
     for (final MapEntry(key: payerId, value: field)
-        in _usedFieldByPayerId.entries) ...[payerId, field.text.trim()],
+        in _paidFieldByParticipantId.entries)
+      if (field.text.trim() case final text when text.isNotEmpty) ...[
+        payerId,
+        field.amount ?? text,
+      ],
     for (final participantId in _everyoneIds)
       _sharedByIds.contains(participantId),
   ];
@@ -93,7 +103,22 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.expenseId case final id?) {
+      _fillIn(_groupAtStart.expenseWithId(id));
+    }
     _contentAtStart = _content;
+  }
+
+  void _fillIn(Expense expense) {
+    _title.text = expense.title;
+    _note.text = expense.note;
+    _date = expense.date;
+    _sharedByIds = expense.shareByParticipantId.keys.toSet();
+    for (final contribution in expense.contributions) {
+      _paidFieldByParticipantId[contribution.payerId]!.show(
+        contribution.amount,
+      );
+    }
   }
 
   @override
@@ -101,7 +126,7 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
     _title.dispose();
     _titleFocus.dispose();
     _note.dispose();
-    for (final field in [_onlyAmount, ..._fieldByParticipantId.values]) {
+    for (final field in _paidFieldByParticipantId.values) {
       field.dispose();
     }
     super.dispose();
@@ -125,26 +150,28 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
     }
   }
 
-  void _switchPayers() {
-    if (_unreadableField case final field?) {
-      field.focus.requestFocus();
-      return;
+  void _showAmountKeyboard() => _firstPayerField.focus.context
+      ?.findAncestorStateOfType<EditableTextState>()
+      ?.requestKeyboard();
+
+  void _goTo(AmountField field) {
+    field.focus.requestFocus();
+    Scrollable.ensureVisible(field.focus.context!);
+  }
+
+  String? _amountProblemOf(int participantId) {
+    final texts = AppLocalizations.of(context);
+    final field = _paidFieldByParticipantId[participantId]!;
+    if (field.isTooLarge) {
+      return texts.amountTooLarge(_amounts.largest);
     }
-    final contributions = _contributions;
-    _change(() {
-      if (_severalPaid) {
-        if (contributions.isNotEmpty) _payerId = contributions.first.payerId;
-        _onlyAmount.controller.text = contributions.isEmpty
-            ? ''
-            : _amounts.formatForField(totalOf(contributions));
-      } else {
-        for (final MapEntry(key: payerId, value: field)
-            in _fieldByParticipantId.entries) {
-          field.controller.text = payerId == _payerId ? _onlyAmount.text : '';
-        }
-      }
-      _severalPaid = !_severalPaid;
-    });
+    if (field.amount == null) {
+      return texts.amountUnreadable(_amounts.example);
+    }
+    return _problem == _Problem.amountMissing &&
+            participantId == _defaultPayerId
+        ? texts.amountMissing
+        : null;
   }
 
   void _switchSharing(int participantId) => _change(
@@ -155,22 +182,32 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
 
   Group? _groupWithExpense() {
     if (_unreadableField case final field?) {
-      field.focus.requestFocus();
+      _goTo(field);
       return null;
     }
     if (_contributions.isEmpty) {
       setState(() => _problem = _Problem.amountMissing);
-      _usedFieldByPayerId.values.first.focus.requestFocus();
+      _goTo(_firstPayerField);
       return null;
     }
     try {
-      return _group.addExpense(
-        title: _title.text,
-        date: _date,
-        note: _note.text,
-        contributions: _contributions,
-        sharedByIds: _sharedByIds,
-      );
+      return switch (widget.expenseId) {
+        null => _latestGroup.addExpense(
+          title: _title.text,
+          date: _date,
+          note: _note.text,
+          contributions: _contributions,
+          sharedByIds: _sharedByIds,
+        ),
+        final id => _latestGroup.editExpense(
+          id,
+          title: _title.text,
+          date: _date,
+          note: _note.text,
+          contributions: _contributions,
+          sharedByIds: _sharedByIds,
+        ),
+      };
     } on ChangeRefusedException catch (refusal) {
       switch (refusal.reason) {
         case RefusalReason.titleEmpty:
@@ -191,60 +228,107 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
     _change();
     final group = _groupWithExpense();
     if (group == null) return;
+    await _store(
+      group,
+      message: AppLocalizations.of(context).expenseSaved,
+      problem: _Problem.notSaved,
+    );
+  }
+
+  Future<void> _delete(int expenseId) async {
+    final texts = AppLocalizations.of(context);
+    final expense = _groupAtStart.expenseWithId(expenseId);
+    final deletes = await askFirst(
+      context,
+      question: texts.deleteExpenseQuestion(expense.title),
+      explanation: texts.deleteExpenseExplanation(
+        _amounts.format(expense.total),
+      ),
+      no: texts.cancel,
+      yes: texts.delete,
+    );
+    if (!deletes || !mounted || _isSaving) return;
+    _change();
+    await _store(
+      _latestGroup.deleteExpense(expenseId),
+      message: texts.expenseDeleted,
+      problem: _Problem.notDeleted,
+    );
+  }
+
+  Future<void> _store(
+    Group group, {
+    required String message,
+    required _Problem problem,
+  }) async {
     setState(() => _isSaving = true);
     try {
       await widget.savedData.saveGroup(group);
     } on Exception {
       if (!mounted) return;
       setState(() {
-        _problem = _Problem.notSaved;
+        _problem = problem;
         _isSaving = false;
       });
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(AppLocalizations.of(context).expenseSaved),
-      ),
-    );
+    showMessage(ScaffoldMessenger.of(context), message);
     Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    final group = _group;
+    final group = _groupAtStart;
     final amounts = _amounts;
     final total = totalOf(_contributions);
     final split = _sharedByIds.isEmpty
         ? null
-        : group.splitOfNewExpense(total: total, sharedByIds: _sharedByIds);
-    final amountProblem = _unreadableField != null
-        ? texts.amountUnreadable(amounts.example)
-        : _problem == _Problem.amountMissing
-        ? texts.amountMissing
-        : null;
+        : group.splitOfExpense(
+            editedExpenseId: widget.expenseId,
+            total: total,
+            sharedByIds: _sharedByIds,
+          );
+    final isNew = widget.expenseId == null;
     return FormPage(
-      title: texts.newExpense,
+      title: isNew ? texts.newExpense : texts.editExpense,
       saveLabel: texts.save,
       onSave: _save,
       isSaving: _isSaving,
       hasChanges: !listEquals(_content, _contentAtStart),
-      discardQuestion: texts.discardExpense,
-      problem: _problem == _Problem.notSaved ? texts.expenseNotSaved : null,
+      discardQuestion: isNew ? texts.discardExpense : texts.discardChanges,
+      problem: switch (_problem) {
+        _Problem.notSaved => texts.expenseNotSaved,
+        _Problem.notDeleted => texts.expenseNotDeleted,
+        _ => null,
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LargeAmount(
             amounts: amounts,
-            field: _severalPaid ? null : _onlyAmount,
-            total: total,
-            onChanged: _change,
-            onSubmitted: _titleFocus.requestFocus,
+            amount: total,
+            onTap: _showAmountKeyboard,
           ),
-          if (amountProblem != null) Center(child: ProblemText(amountProblem)),
+          const SizedBox(height: 16),
+          SectionHeading(title: texts.paidBy),
+          const SizedBox(height: 8),
+          for (final (position, participant) in group.participants.indexed)
+            PayerRow(
+              name: shownName(participant, group: group, texts: texts),
+              dot: ParticipantDot(
+                name: participant.name,
+                position: position,
+                isColored: _contributions.any(
+                  (contribution) => contribution.payerId == participant.id,
+                ),
+              ),
+              field: _paidFieldByParticipantId[participant.id]!,
+              problem: _amountProblemOf(participant.id),
+              autofocus: isNew && participant.id == _defaultPayerId,
+              onChanged: _change,
+            ),
           const SizedBox(height: 16),
           TitleAndDate(
             title: TextField(
@@ -281,39 +365,6 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
           ),
           const SizedBox(height: 16),
           SectionHeading(
-            title: texts.paidBy,
-            action: _severalPaid
-                ? texts.onePersonPaid
-                : texts.severalPeoplePaid,
-            onAction: _switchPayers,
-          ),
-          if (_severalPaid)
-            for (final (position, participant) in group.participants.indexed)
-              PayerRow(
-                name: shownName(participant, group: group, texts: texts),
-                dot: ParticipantDot(
-                  name: participant.name,
-                  position: position,
-                  isColored:
-                      (amounts.parse(
-                            _fieldByParticipantId[participant.id]!.text,
-                          ) ??
-                          0) >
-                      0,
-                ),
-                field: _fieldByParticipantId[participant.id]!,
-                amounts: amounts,
-                isLast: position == group.participants.length - 1,
-                onChanged: _change,
-              )
-          else
-            PayerChips(
-              group: group,
-              payerId: _payerId,
-              onTap: (participantId) => _change(() => _payerId = participantId),
-            ),
-          const SizedBox(height: 16),
-          SectionHeading(
             key: _sharedByKey,
             title: texts.sharedBy,
             action: _sharedByIds.length == group.participants.length
@@ -345,6 +396,19 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
               total: total,
               split: split,
               amounts: amounts,
+            ),
+          ],
+          if (widget.expenseId case final id?) ...[
+            const SizedBox(height: 16),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => _delete(id),
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                child: Text(texts.deleteExpense),
+              ),
             ),
           ],
         ],

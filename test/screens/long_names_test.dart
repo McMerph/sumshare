@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/screens/balances_view.dart';
 import 'package:sumshare/screens/records_view.dart';
 
+import 'expense_actions.dart';
 import 'memory_storage.dart';
 import 'screen_actions.dart';
 
@@ -80,17 +81,13 @@ void main() {
           expect(find.text('$longName 2'), findsOne);
 
           await tap(tester, 'Add expense');
-          await tester.enterText(find.byType(TextField).at(1), longName);
           await tester.enterText(
-            find.byType(TextField).at(2),
-            'Note $longName',
-          );
-          await tap(tester, 'Several people paid');
-          await tester.enterText(
-            find.byType(TextField).at(2),
+            find.byType(TextField).first,
             '999999999999.99',
           );
-          await tester.enterText(find.byType(TextField).at(3), '999999999999');
+          await tester.enterText(find.byType(TextField).at(1), '999999999999');
+          await tester.enterText(titleField(), longName);
+          await tester.enterText(noteField(), 'Note $longName');
           await tester.pumpAndSettle();
 
           expect(find.text('Save').hitTestable(), findsOne);
@@ -115,10 +112,35 @@ void main() {
 
           expect(find.text('Add expense').hitTestable(), findsOne);
 
+          await tap(tester, 'Add expense');
+          await tester.enterText(find.byType(TextField).first, '999999999999');
+          await tester.enterText(titleField(), 'Taxi');
+          await tap(tester, 'Save');
+
           if (size.width < 600) await tap(tester, 'Records');
-          await scrollTo(tester, RecordsView, longName);
 
           expect(find.text('Today'), findsOne);
+
+          await scrollTo(tester, RecordsView, longName);
+          await tapOn(
+            tester,
+            find.descendant(
+              of: find.byType(RecordsView),
+              matching: find.text(longName),
+            ),
+          );
+
+          expect(find.text('Save').hitTestable(), findsOne);
+          expect(find.byType(CloseButton).hitTestable(), findsOne);
+
+          await tap(tester, 'Delete expense');
+
+          expect(find.text('Cancel').hitTestable(), findsOne);
+          expect(find.text('Delete').hitTestable(), findsOne);
+
+          await tap(tester, 'Cancel');
+          await tester.tap(find.byType(CloseButton));
+          await tester.pumpAndSettle();
 
           await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();

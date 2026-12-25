@@ -11,17 +11,9 @@ import 'package:sumshare/domain/group_currency.dart';
 import 'package:sumshare/screens/balances_view.dart';
 import 'package:sumshare/screens/records_view.dart';
 
+import 'expense_actions.dart';
 import 'memory_storage.dart';
 import 'screen_actions.dart';
-
-const phone = Size(400, 800);
-
-Group friends({GroupCurrency currency = (code: 'USD', decimalPlaces: 2)}) =>
-    Group.create(id: 1, name: 'Road trip', currency: currency)
-        .addParticipant('Alex')
-        .addParticipant('Sam')
-        .addParticipant('Jo')
-        .chooseYou(1);
 
 void main() {
   late MemoryStorage storage;
@@ -43,90 +35,6 @@ void main() {
     await openGroup(tester, deviceLocale: deviceLocale);
     await tap(tester, 'Add expense');
   }
-
-  Finder payerChip(String name) => find.widgetWithText(ChoiceChip, name);
-  Finder sharedByRow(String name) =>
-      find.widgetWithText(CheckboxListTile, name);
-
-  Future<void> tapOn(WidgetTester tester, Finder target) async {
-    await tester.ensureVisible(target);
-    await tester.tap(target);
-    await tester.pumpAndSettle();
-  }
-
-  Finder amountField() => find.byType(TextField).first;
-  Finder titleField() => find.widgetWithText(TextField, 'What was it for?');
-  Finder noteField() => find.widgetWithText(TextField, 'Note');
-  Finder paidField(String name) => find.descendant(
-    of: find.ancestor(of: find.text(name), matching: find.byType(Row)).first,
-    matching: find.byType(TextField),
-  );
-
-  Future<void> enter(WidgetTester tester, Finder field, String text) async {
-    await tester.enterText(field, text);
-    await tester.pumpAndSettle();
-  }
-
-  String typed(WidgetTester tester, Finder field) =>
-      tester.widget<TextField>(field).controller!.text;
-
-  Future<void> addExpense(
-    WidgetTester tester,
-    String title,
-    String amount, {
-    String? paidBy,
-    List<String> without = const [],
-    String note = '',
-  }) async {
-    await tap(tester, 'Add expense');
-    await enter(tester, amountField(), amount);
-    await enter(tester, titleField(), title);
-    await enter(tester, noteField(), note);
-    if (paidBy != null) await tapOn(tester, payerChip(paidBy));
-    for (final name in without) {
-      await tapOn(tester, sharedByRow(name));
-    }
-    await tap(tester, 'Save');
-  }
-
-  void expectBalances(Map<String, String> balanceByName) {
-    for (final MapEntry(key: name, value: balance) in balanceByName.entries) {
-      expect(
-        find.descendant(
-          of: find.widgetWithText(ListTile, name),
-          matching: find.text(balance),
-        ),
-        findsOne,
-        reason: '$name should have $balance',
-      );
-    }
-  }
-
-  void expectShares(Map<String, String?> shareByName) {
-    for (final MapEntry(key: name, value: share) in shareByName.entries) {
-      expect(
-        find.descendant(
-          of: sharedByRow(name),
-          matching: find.textContaining(RegExp(r'\d')),
-        ),
-        share == null ? findsNothing : findsOne,
-        reason: '$name should have ${share ?? 'no share'}',
-      );
-      if (share != null) {
-        expect(
-          find.descendant(of: sharedByRow(name), matching: find.text(share)),
-          findsOne,
-          reason: '$name should have $share',
-        );
-      }
-    }
-  }
-
-  void expectAbove(WidgetTester tester, String upper, String lower) => expect(
-    tester.getTopLeft(find.text(upper)).dy,
-    lessThan(tester.getTopLeft(find.text(lower)).dy),
-    reason: '$upper should be above $lower',
-  );
 
   group('expenses in the confirmed examples', () {
     testWidgets('update every balance after each expense', (tester) async {
@@ -173,10 +81,10 @@ void main() {
       await startExpense(tester);
       await enter(tester, titleField(), 'Hotel');
       await enter(tester, noteField(), r'Sam paid $20 cash, $10 by card');
-      await tap(tester, 'Several people paid');
       await enter(tester, paidField('You'), '60');
       await enter(tester, paidField('Sam'), '30');
 
+      expect(total('90.00'), findsOne);
       expectShares({'You': r'$30.00', 'Sam': r'$30.00', 'Jo': r'$30.00'});
 
       await tap(tester, 'Save');
@@ -197,7 +105,7 @@ void main() {
         List<String> without = const [],
       }) async {
         await tap(tester, 'Add expense');
-        await enter(tester, amountField(), amount);
+        await enter(tester, paidField('You'), amount);
         await enter(tester, titleField(), title);
         for (final name in without) {
           await tapOn(tester, sharedByRow(name));
@@ -259,7 +167,7 @@ void main() {
 
     testWidgets('make only Sam owe a lunch paid for Sam', (tester) async {
       await startExpense(tester);
-      await enter(tester, amountField(), '20');
+      await enter(tester, paidField('You'), '20');
       await enter(tester, titleField(), 'Lunch');
       await tap(tester, 'Clear');
       await tapOn(tester, sharedByRow('Sam'));
@@ -273,24 +181,25 @@ void main() {
   });
 
   group('a new expense', () {
-    testWidgets('is paid by you and shared by everyone at first', (
-      tester,
-    ) async {
+    testWidgets('starts in your row and is shared by everyone', (tester) async {
       await startExpense(tester);
 
-      expect(tester.widget<ChoiceChip>(payerChip('You')).selected, isTrue);
-      expect(tester.widget<ChoiceChip>(payerChip('Sam')).selected, isFalse);
+      tester.testTextInput.enterText('90');
+      await tester.pump();
+
+      expect(typed(tester, paidField('You')), '90');
+      expect(total('90.00'), findsOne);
       for (final name in ['You', 'Sam', 'Jo']) {
         expect(
           tester.widget<CheckboxListTile>(sharedByRow(name)).value,
           isTrue,
         );
       }
-      expectShares({'You': null, 'Sam': null, 'Jo': null});
+      expectShares({'You': r'$30.00', 'Sam': r'$30.00', 'Jo': r'$30.00'});
       expect(find.text('Today'), findsOne);
     });
 
-    testWidgets('is paid by the first person without a "you"', (tester) async {
+    testWidgets('starts in the first row without a "you"', (tester) async {
       storage.groups = [
         Group.create(
           id: 1,
@@ -299,8 +208,17 @@ void main() {
       ];
       await startExpense(tester);
 
-      expect(tester.widget<ChoiceChip>(payerChip('Sam')).selected, isTrue);
-      expect(tester.widget<ChoiceChip>(payerChip('Jo')).selected, isFalse);
+      tester.testTextInput.enterText('90');
+      await tester.pump();
+
+      expect(typed(tester, paidField('Sam')), '90');
+    });
+
+    testWidgets('shows no shares before an amount is typed', (tester) async {
+      await startExpense(tester);
+
+      expect(total('0.00'), findsOne);
+      expectShares({'You': null, 'Sam': null, 'Jo': null});
     });
 
     testWidgets('is not covered by the message about the last one', (
@@ -326,7 +244,7 @@ void main() {
 
     testWidgets('can have several people taking an extra cent', (tester) async {
       await startExpense(tester);
-      await enter(tester, amountField(), '0.05');
+      await enter(tester, paidField('You'), '0.05');
 
       expect(
         find.text(
@@ -340,14 +258,14 @@ void main() {
 
     testWidgets('needs no explanation when the split is even', (tester) async {
       await startExpense(tester);
-      await enter(tester, amountField(), '90');
+      await enter(tester, paidField('You'), '90');
 
       expect(find.textContaining('Everyone takes turns'), findsNothing);
     });
 
     testWidgets('can have everyone selected again', (tester) async {
       await startExpense(tester);
-      await enter(tester, amountField(), '9');
+      await enter(tester, paidField('You'), '9');
       await tapOn(tester, sharedByRow('Sam'));
       await tapOn(tester, sharedByRow('Jo'));
 
@@ -361,7 +279,7 @@ void main() {
     testWidgets('reads each person and share aloud together', (tester) async {
       final semantics = tester.ensureSemantics();
       await startExpense(tester);
-      await enter(tester, amountField(), '10');
+      await enter(tester, paidField('You'), '10');
       await tapOn(tester, sharedByRow('Jo'));
 
       expect(
@@ -382,6 +300,14 @@ void main() {
   });
 
   group('a mistake is explained and nothing typed is lost', () {
+    Group bigGroup() {
+      var group = Group.create(id: 1, name: 'Road trip');
+      for (var number = 1; number <= 20; number++) {
+        group = group.addParticipant('Friend $number');
+      }
+      return group;
+    }
+
     testWidgets('without an amount', (tester) async {
       await startExpense(tester);
       await enter(tester, titleField(), 'Hotel');
@@ -391,43 +317,117 @@ void main() {
       expect(typed(tester, titleField()), 'Hotel');
       expect(storage.groups.single.expenses, isEmpty);
 
-      await enter(tester, amountField(), '9');
+      await enter(tester, paidField('You'), '9');
 
       expect(find.text('Enter the amount.'), findsNothing);
     });
 
-    testWidgets('without any amount from several people', (tester) async {
-      await startExpense(tester);
-      await enter(tester, titleField(), 'Hotel');
-      await tap(tester, 'Several people paid');
-      await enter(tester, paidField('Sam'), '0');
-      await tap(tester, 'Save');
+    for (final text in ['0', '.', ',']) {
+      testWidgets('with "$text" as the only amount', (tester) async {
+        await startExpense(tester);
+        await enter(tester, titleField(), 'Hotel');
+        await enter(tester, paidField('Sam'), text);
+        await tap(tester, 'Save');
 
-      expect(find.text('Enter the amount.'), findsOne);
-    });
+        expect(find.text('Enter the amount.'), findsOne);
+      });
+    }
 
-    for (final text in ['1,200', '12.345', '-5', 'ten', '1.200,50']) {
+    for (final text in [
+      '1.200',
+      '12.345',
+      '-5',
+      'ten',
+      '1.200,50',
+      '12,00,0',
+      "12'50",
+      '12 50',
+      '1,234,56',
+    ]) {
       testWidgets('with "$text" as the amount', (tester) async {
         await startExpense(tester);
         await enter(tester, titleField(), 'Hotel');
-        await enter(tester, amountField(), text);
+        await enter(tester, paidField('You'), text);
 
-        expect(find.text('Enter the amount like this: 1234.50'), findsOne);
+        expect(
+          find.text('This amount can’t be read. Type it like this: 1,234.50'),
+          findsOne,
+        );
 
         await tap(tester, 'Save');
 
-        expect(typed(tester, amountField()), text);
+        expect(typed(tester, paidField('You')), text);
         expect(storage.groups.single.expenses, isEmpty);
+      });
+    }
+
+    for (final text in ['1234567890123', '99,999,999,999,999,999,999,999']) {
+      testWidgets('with "$text", which is too large', (tester) async {
+        await startExpense(tester);
+        await enter(tester, paidField('You'), text);
+
+        expect(
+          find.text(r'The amount can’t be more than $999,999,999,999.99.'),
+          findsOne,
+        );
+      });
+    }
+
+    for (final textScale in [1.0, 2.0]) {
+      testWidgets(
+        'in view while typing in the lowest visible row with text size '
+        '$textScale',
+        (tester) async {
+          storage.groups = [bigGroup()];
+          await resize(tester, phone);
+          await startExpense(tester);
+          tester.platformDispatcher.textScaleFactorTestValue = textScale;
+          await tester.pumpAndSettle();
+          await Scrollable.ensureVisible(
+            tester.element(paidField('Friend 15')),
+            alignment: 1,
+          );
+          await tester.pumpAndSettle();
+          await enter(tester, paidField('Friend 15'), 'ten');
+
+          expect(
+            find.textContaining('This amount can’t be read.').hitTestable(),
+            findsOne,
+          );
+        },
+      );
+    }
+
+    for (final size in [phone, wideWindow]) {
+      testWidgets('next to the amount in a big group, $size', (tester) async {
+        storage.groups = [bigGroup()];
+        await resize(tester, size);
+        await startExpense(tester);
+        await enter(tester, titleField(), 'Hotel');
+        await tester.ensureVisible(paidField('Friend 20'));
+        await enter(tester, paidField('Friend 20'), 'ten');
+        final problem = find.textContaining('This amount can’t be read.');
+
+        expect(problem.hitTestable(), findsOne);
+
+        await tester.ensureVisible(find.text('Paid by'));
+        await tester.pumpAndSettle();
+
+        expect(problem.hitTestable(), findsNothing);
+
+        await tap(tester, 'Save');
+
+        expect(problem.hitTestable(), findsOne);
       });
     }
 
     testWidgets('without a title', (tester) async {
       await startExpense(tester);
-      await enter(tester, amountField(), '90');
+      await enter(tester, paidField('You'), '90');
       await tap(tester, 'Save');
 
       expect(find.text('Add a title.'), findsOne);
-      expect(typed(tester, amountField()), '90');
+      expect(typed(tester, paidField('You')), '90');
       expect(storage.groups.single.expenses, isEmpty);
 
       await enter(tester, titleField(), 'Hotel');
@@ -437,7 +437,7 @@ void main() {
 
     testWidgets('without anyone sharing it', (tester) async {
       await startExpense(tester);
-      await enter(tester, amountField(), '90');
+      await enter(tester, paidField('You'), '90');
       await enter(tester, titleField(), 'Hotel');
       await tap(tester, 'Clear');
       await tap(tester, 'Save');
@@ -451,7 +451,7 @@ void main() {
 
     testWidgets('when saving fails', (tester) async {
       await startExpense(tester);
-      await enter(tester, amountField(), '90');
+      await enter(tester, paidField('You'), '90');
       await enter(tester, titleField(), 'Hotel');
       storage.isBroken = true;
       await tap(tester, 'Save');
@@ -466,45 +466,6 @@ void main() {
       expect(find.text('Expense saved'), findsOne);
       expect(storage.groups.single.expenses.single.title, 'Hotel');
     });
-  });
-
-  testWidgets('switching between one payer and several keeps what was typed', (
-    tester,
-  ) async {
-    await startExpense(tester);
-    await enter(tester, amountField(), '90.5');
-    await enter(tester, titleField(), 'Hotel');
-    await enter(tester, noteField(), 'Two nights');
-    await tapOn(tester, payerChip('Sam'));
-    await tap(tester, 'Several people paid');
-
-    expect(typed(tester, paidField('Sam')), '90.5');
-    expect(find.text('90.50'), findsOne);
-
-    await enter(tester, paidField('Sam'), '30.5');
-    await enter(tester, paidField('Jo'), '60');
-
-    expect(find.text('90.50'), findsOne);
-
-    await tap(tester, 'One person paid');
-
-    expect(typed(tester, amountField()), '90.50');
-    expect(tester.widget<ChoiceChip>(payerChip('Sam')).selected, isTrue);
-    expect(typed(tester, titleField()), 'Hotel');
-    expect(typed(tester, noteField()), 'Two nights');
-  });
-
-  testWidgets('an amount that cannot be read stops the switch to one payer', (
-    tester,
-  ) async {
-    await startExpense(tester);
-    await tap(tester, 'Several people paid');
-    await enter(tester, paidField('You'), '60');
-    await enter(tester, paidField('Sam'), '1,200');
-    await tap(tester, 'One person paid');
-
-    expect(typed(tester, paidField('Sam')), '1,200');
-    expect(find.text('Enter the amount like this: 1234.50'), findsOne);
   });
 
   group('amounts', () {
@@ -522,15 +483,15 @@ void main() {
       expect(find.text(shown), findsOne);
     }
 
-    const us = Locale('en', 'US'), germany = Locale('de', 'DE');
+    const us = Locale('en', 'US'), germany = Locale('en', 'DE');
+    const india = Locale('en', 'IN'), france = Locale('en', 'FR');
+    const egypt = Locale('en', 'EG'), switzerland = Locale('en', 'CH');
     const cases = [
       ('USD', 2, us, '1234.5', '\$1,234.50'),
       ('USD', 2, us, '12,50', '\$12.50'),
       ('USD', 2, us, '1 234,50', '\$1,234.50'),
       ('EUR', 2, germany, '1234,5', '1.234,50\u00a0€'),
       ('EUR', 2, germany, '12.50', '12,50\u00a0€'),
-      ('EUR', 2, Locale('en', 'DE'), '1234.5', '1.234,50\u00a0€'),
-      ('USD', 2, Locale('fr', 'US'), '1234,5', '\$1,234.50'),
       ('JPY', 0, us, '1575', '¥1,575'),
       ('KWD', 3, us, '1.2', 'KWD\u00a01.200'),
       ('CHF', 2, us, '90', 'Fr.\u00a090.00'),
@@ -551,8 +512,76 @@ void main() {
       );
     }
 
+    const typedAmounts = [
+      (us, '1234', '1,234', 123400),
+      (us, '1234567.5', '1,234,567.50', 123456750),
+      (us, '12,50', '12.50', 1250),
+      (us, '1,200', '1,200', 120000),
+      (us, '1,200.50', '1,200.50', 120050),
+      (us, '1234,5', '1,234.50', 123450),
+      (us, '1 234', '1,234', 123400),
+      (us, '0.05', '0.05', 5),
+      (us, '0000000000012', '12', 1200),
+      (switzerland, '1’234.5', "1'234.50", 123450),
+      (germany, '1234,5', '1.234,50', 123450),
+      (germany, '1234.5', '1.234,50', 123450),
+      (india, '1234567', '12,34,567', 123456700),
+      (france, '1234,5', '1\u202f234,50', 123450),
+      (egypt, '١٢٣٤', '١٬٢٣٤', 123400),
+    ];
+    for (final (deviceLocale, text, afterwards, saved) in typedAmounts) {
+      testWidgets('typed as "$text" on a $deviceLocale device become '
+          '"$afterwards" when you leave the field', (tester) async {
+        await startExpense(tester, deviceLocale: deviceLocale);
+        await enter(tester, paidField('You'), text);
+
+        expect(typed(tester, paidField('You')), text);
+
+        await enter(tester, titleField(), 'Hotel');
+
+        expect(typed(tester, paidField('You')), afterwards);
+
+        await tap(tester, 'Save');
+
+        expect(storage.groups.single.expenses.single.total, saved);
+      });
+    }
+
+    testWidgets('have no separators while they are changed', (tester) async {
+      await startExpense(tester);
+      await enter(tester, paidField('You'), '1234');
+      await enter(tester, titleField(), 'Hotel');
+      final end = tester.getRect(paidField('You')).centerRight;
+      await tester.tapAt(end - const Offset(4, 0));
+      await tester.pumpAndSettle();
+      final value = tester
+          .widget<TextField>(paidField('You'))
+          .controller!
+          .value;
+
+      expect(value.text, '1234');
+      expect(value.selection.extentOffset, 4);
+    });
+
+    testWidgets('stay the same when the region of the device changes', (
+      tester,
+    ) async {
+      const dinar = (code: 'KWD', decimalPlaces: 3);
+      storage.groups = [friends(currency: dinar)];
+      await startExpense(tester);
+      await enter(tester, paidField('You'), '1200');
+      await enter(tester, titleField(), 'Hotel');
+      tester.platformDispatcher
+        ..localeTestValue = germany
+        ..localesTestValue = [germany];
+      await tester.pumpAndSettle();
+      await tap(tester, 'Save');
+
+      expect(storage.groups.single.expenses.single.total, 1200000);
+    });
+
     testWidgets('can be typed with the digits of the region', (tester) async {
-      await openGroup(tester, deviceLocale: const Locale('ar', 'EG'));
+      await openGroup(tester, deviceLocale: egypt);
       await addExpense(tester, 'Hotel', '١٢٫٥');
 
       expect(storage.groups.single.expenses.single.total, 1250);
@@ -570,10 +599,10 @@ void main() {
             sharedByIds: {1},
           ),
         ]
-        ..language = 'ru';
-      await openGroup(tester);
+        ..language = 'en';
+      await openGroup(tester, deviceLocale: const Locale('en', 'DE'));
 
-      expect(find.text(r'$1,234.50'), findsOne);
+      expect(find.text('1.234,50\u00a0\$'), findsOne);
     });
   });
 
@@ -616,7 +645,7 @@ void main() {
     testWidgets('can be chosen for a new expense', (tester) async {
       await withClock(christmas, () async {
         await startExpense(tester);
-        await enter(tester, amountField(), '90');
+        await enter(tester, paidField('You'), '90');
         await enter(tester, titleField(), 'Hotel');
         await tap(tester, 'Today');
         await tap(tester, '18');
@@ -720,7 +749,7 @@ void main() {
     testWidgets('keeps the records beside the form in a wide window', (
       tester,
     ) async {
-      await resize(tester, const Size(1000, 700));
+      await resize(tester, wideWindow);
       await openGroup(tester);
       await addExpense(tester, 'Hotel', '90');
       await tap(tester, 'Add expense');
@@ -733,19 +762,19 @@ void main() {
     });
 
     testWidgets('can change without losing what was typed', (tester) async {
-      await resize(tester, const Size(1000, 700));
+      await resize(tester, wideWindow);
       await startExpense(tester);
-      await enter(tester, amountField(), '90');
+      await enter(tester, paidField('You'), '90');
       await enter(tester, titleField(), 'Hotel');
       await tapOn(tester, sharedByRow('Jo'));
       await resize(tester, phone);
 
       expect(find.text('Balances'), findsNothing);
-      expect(typed(tester, amountField()), '90');
+      expect(typed(tester, paidField('You')), '90');
       expect(typed(tester, titleField()), 'Hotel');
       expectShares({'You': r'$45.00', 'Sam': r'$45.00', 'Jo': null});
 
-      await resize(tester, const Size(1000, 700));
+      await resize(tester, wideWindow);
 
       expect(typed(tester, titleField()), 'Hotel');
 
@@ -783,7 +812,7 @@ void main() {
       expect(find.text('You are settled up'), findsOne);
     });
 
-    for (final size in [phone, const Size(1000, 700)]) {
+    for (final size in [phone, wideWindow]) {
       testWidgets('with the system back button stays in the group, $size', (
         tester,
       ) async {
@@ -820,7 +849,7 @@ void main() {
 
     testWidgets('leads straight to the groups with the back button in a wide '
         'window', (tester) async {
-      await resize(tester, const Size(1000, 700));
+      await resize(tester, wideWindow);
       await startExpense(tester);
       await tapOn(tester, find.byType(BackButton));
 
@@ -829,7 +858,7 @@ void main() {
 
     testWidgets('asks before the back button in a wide window loses what was '
         'typed', (tester) async {
-      await resize(tester, const Size(1000, 700));
+      await resize(tester, wideWindow);
       await startExpense(tester);
       await enter(tester, titleField(), 'Hotel');
       await tapOn(tester, find.byType(BackButton));
@@ -845,7 +874,7 @@ void main() {
       final saving = Completer<void>();
       storage.saveDelay = saving.future;
       await startExpense(tester);
-      await enter(tester, amountField(), '90');
+      await enter(tester, paidField('You'), '90');
       await enter(tester, titleField(), 'Hotel');
       await tester.tap(find.text('Save'));
       await tester.pump();
@@ -866,13 +895,12 @@ void main() {
     await openGroup(tester);
     await tabTo(tester, find.widgetWithText(FilledButton, 'Add expense'));
     await press(tester, LogicalKeyboardKey.space);
+    await tabTo(tester, paidField('Sam'));
     tester.testTextInput.enterText('90');
     await tester.pump();
     await tabTo(tester, titleField());
     tester.testTextInput.enterText('Hotel');
     await tester.pump();
-    await tabTo(tester, payerChip('Sam'));
-    await press(tester, LogicalKeyboardKey.space);
     await tabTo(tester, sharedByRow('Jo'));
     await press(tester, LogicalKeyboardKey.space);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -892,7 +920,7 @@ void main() {
     expect(find.text('Groups'), findsOne);
   });
 
-  for (final size in [phone, const Size(1000, 700)]) {
+  for (final size in [phone, wideWindow]) {
     for (final key in [
       LogicalKeyboardKey.pageDown,
       LogicalKeyboardKey.arrowDown,
@@ -926,72 +954,10 @@ void main() {
         }
 
         expect(find.text('Expense 40').hitTestable(), findsNothing);
+        if (key == LogicalKeyboardKey.pageDown) {
+          expect(find.text('Expense 1').hitTestable(), findsOne);
+        }
       });
     }
-  }
-
-  for (final brightness in Brightness.values) {
-    testWidgets('everything fits in Russian with large text, $brightness', (
-      tester,
-    ) async {
-      tester.platformDispatcher
-        ..platformBrightnessTestValue = brightness
-        ..textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearAllTestValues);
-      await resize(tester, const Size(320, 640));
-      await openGroup(tester, deviceLocale: const Locale('ru', 'RU'));
-
-      expect(find.text('Вы в расчёте'), findsOne);
-
-      await tap(tester, 'Добавить расход');
-      await tap(tester, 'Сохранить');
-
-      expect(find.text('Введите сумму.'), findsOne);
-
-      await enter(tester, amountField(), '100');
-      await enter(
-        tester,
-        find.widgetWithText(TextField, 'На что потратили?'),
-        'Отель',
-      );
-
-      expect(
-        find.text(
-          '100,00\u00a0\$ не делится поровну на 3, поэтому ваша доля больше '
-          'на 0,01\u00a0\$. Все доплачивают по очереди. '
-          'Следующая очередь: Sam.',
-        ),
-        findsOne,
-      );
-
-      await tapOn(tester, sharedByRow('Jo'));
-
-      expectShares({'Вы': '50,00\u00a0\$', 'Sam': '50,00\u00a0\$', 'Jo': null});
-
-      await tapOn(tester, sharedByRow('Jo'));
-      await enter(tester, amountField(), '0,05');
-
-      expect(
-        find.text(
-          '0,05\u00a0\$ не делится поровну на 3. '
-          'Доля больше на 0,01\u00a0\$: вы и Sam. '
-          'Все доплачивают по очереди. Следующая очередь: Jo.',
-        ),
-        findsOne,
-      );
-
-      await tapOn(tester, sharedByRow('Jo'));
-      await tap(tester, 'Платили несколько человек');
-      await enter(tester, paidField('Вы'), '60');
-      await enter(tester, paidField('Sam'), '40');
-      await tap(tester, 'Сохранить');
-
-      expect(find.text('Вам должны 10,00\u00a0\$'), findsOne);
-
-      await tap(tester, 'Записи');
-
-      expect(find.text('Сегодня'), findsOne);
-      expect(find.text('Платят: вы и Sam'), findsOne);
-    });
   }
 }
