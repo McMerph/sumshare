@@ -40,9 +40,13 @@ class SavedData extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addGroup(Group group) async {
+  Future<void> saveGroup(Group group) async {
     await _storage!.saveGroup(group);
-    groups = List.unmodifiable([group, ...groups]);
+    final isNew = groups.every((saved) => saved.id != group.id);
+    groups = List.unmodifiable([
+      if (isNew) group,
+      for (final saved in groups) saved.id == group.id ? group : saved,
+    ]);
     notifyListeners();
   }
 

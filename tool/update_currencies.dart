@@ -31,6 +31,9 @@ Future<void> main() async {
     codeByRegion[region as String] = current.first;
   }
 
+  final likely = await _download('cldr-core/supplemental/likelySubtags');
+  final likelySubtags = (likely['supplemental'] as Map)['likelySubtags'] as Map;
+
   final fractions = currencyData['fractions'] as Map;
   int decimalPlacesOf(String code) =>
       int.parse((fractions[code] ?? fractions['DEFAULT'])['_digits'] as String);
@@ -65,6 +68,13 @@ const currencies = [
   output.writeln('];\n\nconst currencyCodeByRegion = {');
   for (final region in codeByRegion.keys.toList()..sort()) {
     output.writeln('${_quoted(region)}: ${_quoted(codeByRegion[region]!)},');
+  }
+  output.writeln('};\n\nconst languageByRegion = {');
+  for (final region in codeByRegion.keys.toList()..sort()) {
+    // CLDR leaves out regions where its default, English, is most likely.
+    final locale =
+        (likelySubtags['und-$region'] ?? likelySubtags['und']) as String;
+    output.writeln('${_quoted(region)}: ${_quoted(locale.split('-').first)},');
   }
   output.writeln('};');
 

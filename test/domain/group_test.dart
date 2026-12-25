@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sumshare/domain/calendar_date.dart';
 import 'package:sumshare/domain/expense.dart';
 import 'package:sumshare/domain/group.dart';
 import 'package:sumshare/domain/refusal.dart';
 
 const alexId = 1, samId = 2, joId = 3, kimId = 4;
 const everyoneIds = {alexId, samId, joId};
+final friday = CalendarDate(2026, 12, 25);
+final thursday = CalendarDate(2026, 12, 24);
 
 Group friends() => Group.create(
   id: 1,
@@ -26,6 +29,7 @@ extension on Group {
     Set<int> sharedByIds = everyoneIds,
   ]) => addExpense(
     title: title,
+    date: friday,
     contributions: [
       for (final MapEntry(:key, :value) in paid.entries)
         Contribution(payerId: key, amount: value),
@@ -178,13 +182,10 @@ void main() {
     test(r'Alex pays $60 and Sam $30 of one bill, so Jo owes $30', () {
       final group = friends().addExpense(
         title: 'Hotel',
+        date: friday,
         contributions: const [
           Contribution(payerId: alexId, amount: 6000),
-          Contribution(
-            payerId: samId,
-            amount: 3000,
-            comment: r'$20 cash, $10 by card',
-          ),
+          Contribution(payerId: samId, amount: 3000),
         ],
         sharedByIds: everyoneIds,
       );
@@ -251,6 +252,60 @@ void main() {
       });
     });
 
+    test('keep their date and note', () {
+      final group = friends().addExpense(
+        title: 'Dinner',
+        date: thursday,
+        note: ' Pizza by the harbour ',
+        contributions: const [Contribution(payerId: alexId, amount: 3000)],
+        sharedByIds: everyoneIds,
+      );
+
+      expect(group.expenses.single.date, thursday);
+      expect(group.expenses.single.note, 'Pizza by the harbour');
+    });
+
+    test('are listed by date, and the one added last comes first in a day', () {
+      Group spendOn(Group group, CalendarDate date, String title) =>
+          group.addExpense(
+            title: title,
+            date: date,
+            contributions: const [Contribution(payerId: alexId, amount: 900)],
+            sharedByIds: everyoneIds,
+          );
+      var group = spendOn(friends(), friday, 'Breakfast');
+      group = spendOn(group, thursday, 'Hotel');
+      group = spendOn(group, friday, 'Lunch');
+      group = spendOn(group, CalendarDate(2027, 1, 2), 'Flight');
+      group = spendOn(group, thursday, 'Fuel');
+
+      expect(group.expensesNewestFirst.map((expense) => expense.title), [
+        'Flight',
+        'Lunch',
+        'Breakfast',
+        'Fuel',
+        'Hotel',
+      ]);
+    });
+
+    test('show how a new one would be split before it is added', () {
+      final group = friends().spend('Breakfast', {alexId: 1000});
+
+      final uneven = group.splitOfNewExpense(
+        total: 1001,
+        sharedByIds: {samId, joId},
+      );
+      final even = group.splitOfNewExpense(
+        total: 1000,
+        sharedByIds: {samId, joId},
+      );
+
+      expect(uneven.shareByParticipantId, {samId: 501, joId: 500});
+      expect(uneven.takesLeftoverIds, {samId});
+      expect(even.shareByParticipantId, {samId: 500, joId: 500});
+      expect(even.takesLeftoverIds, isEmpty);
+    });
+
     test('need a title', () {
       expect(
         () => friends().spend('  ', {alexId: 1000}),
@@ -281,6 +336,7 @@ void main() {
       expect(
         () => friends().addExpense(
           title: 'Hotel',
+          date: friday,
           contributions: const [
             Contribution(payerId: alexId, amount: 2000),
             Contribution(payerId: alexId, amount: 1000),
@@ -367,19 +423,20 @@ void main() {
       });
     });
 
-    test('a new payer, title, or comment keeps the saved shares', () {
+    test('a new payer, title, date, or note keeps the saved shares', () {
       final group = threeMeals().editExpense(
         2,
         title: 'Late lunch',
-        contributions: const [
-          Contribution(payerId: joId, amount: 1000, comment: 'cash'),
-        ],
+        date: thursday,
+        note: 'cash',
+        contributions: const [Contribution(payerId: joId, amount: 1000)],
         sharedByIds: everyoneIds,
       );
       final lunch = group.expenses[1];
 
       expect(lunch.title, 'Late lunch');
-      expect(lunch.contributions.single.comment, 'cash');
+      expect(lunch.date, thursday);
+      expect(lunch.note, 'cash');
       expect(lunch.shareByParticipantId, {alexId: 333, samId: 334, joId: 333});
       expect(group.balanceByParticipantId, {
         alexId: 1000,
@@ -388,10 +445,36 @@ void main() {
       });
     });
 
+    test('a new date puts it at the top of that day', () {
+      Group withBreakfastOn(CalendarDate date) => threeMeals().editExpense(
+        1,
+        title: 'Breakfast',
+        date: date,
+        note: '',
+        contributions: const [Contribution(payerId: alexId, amount: 1000)],
+        sharedByIds: everyoneIds,
+      );
+      Iterable<String> titles(Group group) =>
+          group.expensesNewestFirst.map((expense) => expense.title);
+      final movedAwayAndBack = withBreakfastOn(thursday).editExpense(
+        1,
+        title: 'Breakfast',
+        date: friday,
+        note: '',
+        contributions: const [Contribution(payerId: alexId, amount: 1000)],
+        sharedByIds: everyoneIds,
+      );
+
+      expect(titles(withBreakfastOn(friday)), ['Dinner', 'Lunch', 'Breakfast']);
+      expect(titles(movedAwayAndBack), ['Breakfast', 'Dinner', 'Lunch']);
+    });
+
     test('a new total splits only that expense again', () {
       Group withLunchAt(Group group, int amount) => group.editExpense(
         2,
         title: 'Lunch',
+        date: friday,
+        note: '',
         contributions: [Contribution(payerId: alexId, amount: amount)],
         sharedByIds: everyoneIds,
       );
@@ -415,6 +498,8 @@ void main() {
           .editExpense(
             1,
             title: 'Breakfast',
+            date: friday,
+            note: '',
             contributions: const [Contribution(payerId: alexId, amount: 1000)],
             sharedByIds: everyoneIds,
           )
@@ -433,6 +518,8 @@ void main() {
           .editExpense(
             1,
             title: 'Breakfast',
+            date: friday,
+            note: '',
             contributions: const [Contribution(payerId: alexId, amount: 900)],
             sharedByIds: everyoneIds,
           )
@@ -451,6 +538,8 @@ void main() {
           .editExpense(
             1,
             title: 'Brunch',
+            date: friday,
+            note: '',
             contributions: const [Contribution(payerId: alexId, amount: 1000)],
             sharedByIds: everyoneIds,
           )
@@ -467,6 +556,8 @@ void main() {
       Group withLunchFor(Set<int> sharedByIds) => threeMeals().editExpense(
         2,
         title: 'Lunch',
+        date: friday,
+        note: '',
         contributions: const [Contribution(payerId: alexId, amount: 1000)],
         sharedByIds: sharedByIds,
       );
@@ -488,6 +579,8 @@ void main() {
           .editExpense(
             1,
             title: 'Taxi',
+            date: friday,
+            note: '',
             contributions: const [Contribution(payerId: alexId, amount: 2000)],
             sharedByIds: {joId},
           );
@@ -504,6 +597,8 @@ void main() {
         () => threeMeals().editExpense(
           1,
           title: 'Breakfast',
+          date: friday,
+          note: '',
           contributions: const [Contribution(payerId: alexId, amount: 1000)],
           sharedByIds: {},
         ),
@@ -513,6 +608,8 @@ void main() {
         () => threeMeals().editExpense(
           1,
           title: '  ',
+          date: friday,
+          note: '',
           contributions: const [Contribution(payerId: alexId, amount: 1000)],
           sharedByIds: everyoneIds,
         ),
@@ -617,6 +714,8 @@ void main() {
       () => group.editExpense(
         9,
         title: 'Hotel',
+        date: friday,
+        note: '',
         contributions: const [Contribution(payerId: alexId, amount: 1000)],
         sharedByIds: everyoneIds,
       ),
@@ -837,6 +936,8 @@ void main() {
           .editExpense(
             2,
             title: 'Lunch',
+            date: friday,
+            note: '',
             contributions: const [Contribution(payerId: alexId, amount: 1001)],
             sharedByIds: {alexId, joId},
           );
@@ -868,6 +969,8 @@ void main() {
             .editExpense(
               4,
               title: 'Dinner',
+              date: friday,
+              note: '',
               contributions: const [
                 Contribution(payerId: alexId, amount: 1001),
               ],

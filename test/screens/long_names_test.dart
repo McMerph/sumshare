@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sumshare/screens/balances_view.dart';
+import 'package:sumshare/screens/records_view.dart';
 
 import 'memory_storage.dart';
 import 'screen_actions.dart';
@@ -18,6 +20,15 @@ final longNames = {
   'one long word': 'W' * 120,
   'emoji': '👨‍👩‍👧‍👦' * 60,
 };
+
+Future<void> scrollTo(WidgetTester tester, Type view, String text) =>
+    tester.scrollUntilVisible(
+      find.descendant(of: find.byType(view), matching: find.text(text)),
+      100,
+      scrollable: find
+          .descendant(of: find.byType(view), matching: find.byType(Scrollable))
+          .first,
+    );
 
 void main() {
   for (final MapEntry(key: window, value: size) in windowSizes.entries) {
@@ -64,9 +75,50 @@ void main() {
 
           expect(find.byType(BackButton).hitTestable(), findsOne);
 
-          await tester.scrollUntilVisible(find.text('$longName 2'), 100);
+          await scrollTo(tester, BalancesView, '$longName 2');
 
           expect(find.text('$longName 2'), findsOne);
+
+          await tap(tester, 'Add expense');
+          await tester.enterText(find.byType(TextField).at(1), longName);
+          await tester.enterText(
+            find.byType(TextField).at(2),
+            'Note $longName',
+          );
+          await tap(tester, 'Several people paid');
+          await tester.enterText(
+            find.byType(TextField).at(2),
+            '999999999999.99',
+          );
+          await tester.enterText(find.byType(TextField).at(3), '999999999999');
+          await tester.pumpAndSettle();
+
+          expect(find.text('Save').hitTestable(), findsOne);
+          expect(find.byType(CloseButton).hitTestable(), findsOne);
+
+          final lastRow = find.widgetWithText(CheckboxListTile, '$longName 2');
+          await tester.scrollUntilVisible(
+            lastRow,
+            100,
+            scrollable: find
+                .ancestor(
+                  of: find.text('Shared by'),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+
+          expect(lastRow.hitTestable(), findsOne);
+          expect(find.textContaining('between 2 people'), findsOne);
+
+          await tap(tester, 'Save');
+
+          expect(find.text('Add expense').hitTestable(), findsOne);
+
+          if (size.width < 600) await tap(tester, 'Records');
+          await scrollTo(tester, RecordsView, longName);
+
+          expect(find.text('Today'), findsOne);
 
           await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();

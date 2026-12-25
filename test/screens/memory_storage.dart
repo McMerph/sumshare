@@ -22,7 +22,8 @@ class MemoryStorage implements Storage {
   Future<void> saveGroup(Group group) async {
     await saveDelay;
     if (isBroken) throw Exception('storage is broken');
-    groups = [group, ...groups.where((saved) => saved.id != group.id)];
+    groups = [group, ...groups.where((saved) => saved.id != group.id)]
+      ..sort((first, second) => second.id - first.id);
   }
 
   @override

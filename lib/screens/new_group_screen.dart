@@ -150,7 +150,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
     if (group == null) return;
     setState(() => _isSaving = true);
     try {
-      await widget.savedData.addGroup(group);
+      await widget.savedData.saveGroup(group);
     } on Exception {
       if (!mounted) return;
       setState(() {

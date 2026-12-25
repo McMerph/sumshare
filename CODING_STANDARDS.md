@@ -26,6 +26,7 @@ It applies to all code we write or change, including platform code. Most of `and
 
 ## Screens
 
+- Keep a screen's state and layout in its own file. Give each part with its own job, such as a list, a row, or a large field, its own file too. A small private widget can stay in the file that uses it.
 - Names can be very long, or one long word without spaces. Every screen must stay usable with them on small phones, in wide windows, and with large text. Add new screens to `test/screens/long_names_test.dart`.
 
 ## Money

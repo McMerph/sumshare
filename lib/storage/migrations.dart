@@ -37,4 +37,51 @@ final migrations = SqliteMigrations()
       await transaction.execute('CREATE TABLE settings (language TEXT) STRICT');
       await transaction.execute('INSERT INTO settings DEFAULT VALUES');
     }),
+  )
+  ..add(
+    SqliteMigration(3, (transaction) async {
+      await transaction.execute('''
+        CREATE TABLE expenses (
+          group_id INTEGER NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+          id INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          date TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          note TEXT NOT NULL,
+          first_for_leftover_id INTEGER NOT NULL,
+          next_for_leftover_id INTEGER NOT NULL,
+          PRIMARY KEY (group_id, id),
+          FOREIGN KEY (group_id, first_for_leftover_id)
+            REFERENCES participants (group_id, id),
+          FOREIGN KEY (group_id, next_for_leftover_id)
+            REFERENCES participants (group_id, id)
+        ) STRICT, WITHOUT ROWID
+      ''');
+      await transaction.execute('''
+        CREATE TABLE contributions (
+          group_id INTEGER NOT NULL,
+          expense_id INTEGER NOT NULL,
+          payer_id INTEGER NOT NULL,
+          amount INTEGER NOT NULL,
+          PRIMARY KEY (group_id, expense_id, payer_id),
+          FOREIGN KEY (group_id, expense_id)
+            REFERENCES expenses (group_id, id) ON DELETE CASCADE,
+          FOREIGN KEY (group_id, payer_id)
+            REFERENCES participants (group_id, id)
+        ) STRICT, WITHOUT ROWID
+      ''');
+      await transaction.execute('''
+        CREATE TABLE shares (
+          group_id INTEGER NOT NULL,
+          expense_id INTEGER NOT NULL,
+          participant_id INTEGER NOT NULL,
+          amount INTEGER NOT NULL,
+          PRIMARY KEY (group_id, expense_id, participant_id),
+          FOREIGN KEY (group_id, expense_id)
+            REFERENCES expenses (group_id, id) ON DELETE CASCADE,
+          FOREIGN KEY (group_id, participant_id)
+            REFERENCES participants (group_id, id)
+        ) STRICT, WITHOUT ROWID
+      ''');
+    }),
   );

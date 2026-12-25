@@ -1,10 +1,15 @@
+import 'package:collection/collection.dart';
 import 'package:sqlite_async/native.dart';
 import 'package:sqlite_async/sqlite_async.dart';
 
+import '../domain/calendar_date.dart';
+import '../domain/expense.dart';
 import '../domain/group.dart';
 import '../domain/participant.dart';
 import 'storage.dart';
 import 'migrations.dart';
+
+typedef _Row = Map<String, Object?>;
 
 class SqliteStorage implements Storage {
   SqliteStorage._(this._database);
@@ -36,12 +41,51 @@ class SqliteStorage implements Storage {
     final participantRows = await transaction.getAll(
       'SELECT group_id, id, name FROM participants ORDER BY group_id, id',
     );
-    final participantsByGroupId = <int, List<Participant>>{};
-    for (final row in participantRows) {
-      participantsByGroupId
-          .putIfAbsent(row['group_id'] as int, () => [])
-          .add(Participant(id: row['id'] as int, name: row['name'] as String));
+    final expenseRows = await transaction.getAll(
+      'SELECT group_id, id, title, date, position, note, '
+      'first_for_leftover_id, next_for_leftover_id '
+      'FROM expenses ORDER BY group_id, id',
+    );
+    final contributionRows = await transaction.getAll(
+      'SELECT group_id, expense_id, payer_id, amount '
+      'FROM contributions ORDER BY group_id, expense_id, payer_id',
+    );
+    final shareRows = await transaction.getAll(
+      'SELECT group_id, expense_id, participant_id, amount '
+      'FROM shares ORDER BY group_id, expense_id, participant_id',
+    );
+
+    final participantRowsByGroupId = participantRows.groupListsBy(_groupId);
+    final expenseRowsByGroupId = expenseRows.groupListsBy(_groupId);
+    final contributionRowsByExpenseKey = contributionRows.groupListsBy(
+      _expenseKey,
+    );
+    final shareRowsByExpenseKey = shareRows.groupListsBy(_expenseKey);
+
+    Expense expenseFrom(_Row row) {
+      final expenseKey = (row['group_id'] as int, row['id'] as int);
+      return Expense(
+        id: row['id'] as int,
+        title: row['title'] as String,
+        date: CalendarDate.parse(row['date'] as String),
+        position: row['position'] as int,
+        note: row['note'] as String,
+        contributions: [
+          for (final row in contributionRowsByExpenseKey[expenseKey]!)
+            Contribution(
+              payerId: row['payer_id'] as int,
+              amount: row['amount'] as int,
+            ),
+        ],
+        shareByParticipantId: {
+          for (final row in shareRowsByExpenseKey[expenseKey]!)
+            row['participant_id'] as int: row['amount'] as int,
+        },
+        firstForLeftoverId: row['first_for_leftover_id'] as int,
+        nextForLeftoverId: row['next_for_leftover_id'] as int,
+      );
     }
+
     return [
       for (final row in groupRows)
         Group(
@@ -52,12 +96,21 @@ class SqliteStorage implements Storage {
             decimalPlaces: row['decimal_places'] as int,
           ),
           youId: row['you_id'] as int?,
-          participants: List.unmodifiable(
-            participantsByGroupId[row['id']] ?? const <Participant>[],
+          participants: List.unmodifiable([
+            for (final row in participantRowsByGroupId[row['id']] ?? <_Row>[])
+              Participant(id: row['id'] as int, name: row['name'] as String),
+          ]),
+          expenses: List.unmodifiable(
+            (expenseRowsByGroupId[row['id']] ?? <_Row>[]).map(expenseFrom),
           ),
         ),
     ];
   });
+
+  static int _groupId(_Row row) => row['group_id'] as int;
+
+  static (int groupId, int expenseId) _expenseKey(_Row row) =>
+      (row['group_id'] as int, row['expense_id'] as int);
 
   @override
   Future<void> saveGroup(Group group) => _database.writeTransaction((
@@ -80,6 +133,43 @@ class SqliteStorage implements Storage {
       [
         for (final participant in group.participants)
           [group.id, participant.id, participant.name],
+      ],
+    );
+    await transaction.executeBatch(
+      'INSERT INTO expenses (group_id, id, title, date, position, note, '
+      'first_for_leftover_id, next_for_leftover_id) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        for (final expense in group.expenses)
+          [
+            group.id,
+            expense.id,
+            expense.title,
+            expense.date.isoText,
+            expense.position,
+            expense.note,
+            expense.firstForLeftoverId,
+            expense.nextForLeftoverId,
+          ],
+      ],
+    );
+    await transaction.executeBatch(
+      'INSERT INTO contributions (group_id, expense_id, payer_id, amount) '
+      'VALUES (?, ?, ?, ?)',
+      [
+        for (final expense in group.expenses)
+          for (final contribution in expense.contributions)
+            [group.id, expense.id, contribution.payerId, contribution.amount],
+      ],
+    );
+    await transaction.executeBatch(
+      'INSERT INTO shares (group_id, expense_id, participant_id, amount) '
+      'VALUES (?, ?, ?, ?)',
+      [
+        for (final expense in group.expenses)
+          for (final MapEntry(key: participantId, value: amount)
+              in expense.shareByParticipantId.entries)
+            [group.id, expense.id, participantId, amount],
       ],
     );
   });

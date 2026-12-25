@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'calendar_date.dart';
 import 'equal_split.dart';
 import 'expense.dart';
 import 'group_currency.dart';
@@ -46,6 +47,12 @@ class Group {
   int get _nextForLeftoverId => expenses.isEmpty
       ? participants.first.id
       : expenses.last.nextForLeftoverId;
+
+  List<Expense> get expensesNewestFirst => [...expenses]
+    ..sort((first, second) {
+      final byDate = second.date.compareTo(first.date);
+      return byDate == 0 ? second.position - first.position : byDate;
+    });
 
   Map<int, int> get balanceByParticipantId => {
     for (final participant in participants)
@@ -130,6 +137,9 @@ class Group {
           Expense(
             id: expense.id,
             title: expense.title,
+            date: expense.date,
+            position: expense.position,
+            note: expense.note,
             contributions: expense.contributions,
             shareByParticipantId: expense.shareByParticipantId,
             firstForLeftoverId: passOn(expense.firstForLeftoverId),
@@ -139,17 +149,30 @@ class Group {
     );
   }
 
+  EqualSplit splitOfNewExpense({
+    required int total,
+    required Set<int> sharedByIds,
+  }) {
+    _requireSharedBy(sharedByIds);
+    return splitEqually(
+      total: total,
+      sharedByIds: sharedByIds,
+      participantIds: _participantIds,
+      firstForLeftoverId: _nextForLeftoverId,
+    );
+  }
+
   Group addExpense({
     required String title,
+    required CalendarDate date,
+    String note = '',
     required List<Contribution> contributions,
     required Set<int> sharedByIds,
   }) {
     _checkExpense(title, contributions, sharedByIds);
-    final split = splitEqually(
+    final split = splitOfNewExpense(
       total: totalOf(contributions),
       sharedByIds: sharedByIds,
-      participantIds: _participantIds,
-      firstForLeftoverId: _nextForLeftoverId,
     );
     return _copy(
       expenses: [
@@ -157,6 +180,9 @@ class Group {
         Expense(
           id: _nextId(expenses.map((expense) => expense.id)),
           title: title.trim(),
+          date: date,
+          position: _topPositionOn(date),
+          note: note.trim(),
           contributions: contributions,
           shareByParticipantId: split.shareByParticipantId,
           firstForLeftoverId: _nextForLeftoverId,
@@ -169,6 +195,8 @@ class Group {
   Group editExpense(
     int id, {
     required String title,
+    required CalendarDate date,
+    required String note,
     required List<Contribution> contributions,
     required Set<int> sharedByIds,
   }) {
@@ -180,11 +208,8 @@ class Group {
         total == old.total &&
         sharedByIds.length == old.shareByParticipantId.length &&
         sharedByIds.every(old.shareByParticipantId.containsKey);
-    final split = sameSplit
-        ? (
-            shareByParticipantId: old.shareByParticipantId,
-            nextForLeftoverId: old.nextForLeftoverId,
-          )
+    final newSplit = sameSplit
+        ? null
         : splitEqually(
             total: total,
             sharedByIds: sharedByIds,
@@ -194,10 +219,14 @@ class Group {
     final edited = Expense(
       id: id,
       title: title.trim(),
+      date: date,
+      position: date == old.date ? old.position : _topPositionOn(date),
+      note: note.trim(),
       contributions: contributions,
-      shareByParticipantId: split.shareByParticipantId,
+      shareByParticipantId:
+          newSplit?.shareByParticipantId ?? old.shareByParticipantId,
       firstForLeftoverId: old.firstForLeftoverId,
-      nextForLeftoverId: split.nextForLeftoverId,
+      nextForLeftoverId: newSplit?.nextForLeftoverId ?? old.nextForLeftoverId,
     );
     return _copy(
       expenses: [
@@ -284,9 +313,7 @@ class Group {
     if (contributions.isEmpty) {
       throw const ChangeRefusedException(RefusalReason.nobodyPaid);
     }
-    if (sharedByIds.isEmpty) {
-      throw const ChangeRefusedException(RefusalReason.nobodyShares);
-    }
+    _requireSharedBy(sharedByIds);
     final payerIds = contributions.map((contribution) => contribution.payerId);
     if (payerIds.toSet().length != contributions.length) {
       throw const ChangeRefusedException(RefusalReason.payerRepeated);
@@ -294,7 +321,14 @@ class Group {
     if (contributions.any((contribution) => contribution.amount <= 0)) {
       throw const ChangeRefusedException(RefusalReason.amountNotPositive);
     }
-    _requireParticipants([...payerIds, ...sharedByIds]);
+    _requireParticipants(payerIds);
+  }
+
+  void _requireSharedBy(Set<int> ids) {
+    if (ids.isEmpty) {
+      throw const ChangeRefusedException(RefusalReason.nobodyShares);
+    }
+    _requireParticipants(ids);
   }
 
   String _availableName(String name, {int? renamedId}) {
@@ -327,6 +361,13 @@ class Group {
       throw const ChangeRefusedException(RefusalReason.unknownRecord);
     }
   }
+
+  int _topPositionOn(CalendarDate date) =>
+      expenses
+          .where((expense) => expense.date == date)
+          .map((expense) => expense.position)
+          .fold(0, max) +
+      1;
 
   static int _nextId(Iterable<int> ids) => ids.fold(0, max) + 1;
 

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/group.dart';
 import '../l10n/app_localizations.dart';
+import 'amount_format.dart';
+import 'amount_tile.dart';
 import 'column_page.dart';
 import 'group_screen.dart';
 import 'new_group_screen.dart';
@@ -161,9 +163,8 @@ class _GroupTile extends StatelessWidget {
       for (final participant in group.participants)
         shownName(participant, group: group, texts: texts),
     ];
-    return ListTile(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+    final yourBalance = group.balanceByParticipantId[group.youId];
+    return AmountTile(
       title: Text(
         group.name,
         maxLines: 1,
@@ -175,6 +176,11 @@ class _GroupTile extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
+      amount: switch (yourBalance) {
+        null => null,
+        0 => texts.settled,
+        final balance => AmountFormat(group.currency).formatBalance(balance),
+      },
       onTap: onTap,
     );
   }

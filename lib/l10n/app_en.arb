@@ -45,6 +45,104 @@
   "keepEditing": "Keep editing",
   "discard": "Discard",
   "noExpenses": "No expenses yet.",
+  "addExpense": "Add expense",
+  "newExpense": "New expense",
+  "save": "Save",
+  "amount": "Amount",
+  "amountMissing": "Enter the amount.",
+  "amountUnreadable": "Enter the amount like this: {example}",
+  "@amountUnreadable": {
+    "placeholders": {
+      "example": { "type": "String" }
+    }
+  },
+  "expenseTitle": "What was it for?",
+  "expenseTitleEmpty": "Add a title.",
+  "date": "Date",
+  "today": "Today",
+  "yesterday": "Yesterday",
+  "note": "Note",
+  "paidBy": "Paid by",
+  "severalPeoplePaid": "Several people paid",
+  "onePersonPaid": "One person paid",
+  "sharedBy": "Shared by",
+  "selectEveryone": "Select everyone",
+  "clear": "Clear",
+  "nobodyShares": "Pick at least one person to share it.",
+  "youTakeExtra": "{total} can’t be split evenly between {count} people, so your share is {extra} more.",
+  "@youTakeExtra": {
+    "placeholders": {
+      "total": { "type": "String" },
+      "count": { "type": "int" },
+      "extra": { "type": "String" }
+    }
+  },
+  "oneTakesExtra": "{total} can’t be split evenly between {count} people, so {name}’s share is {extra} more.",
+  "@oneTakesExtra": {
+    "placeholders": {
+      "total": { "type": "String" },
+      "count": { "type": "int" },
+      "name": { "type": "String" },
+      "extra": { "type": "String" }
+    }
+  },
+  "severalTakeExtra": "{total} can’t be split evenly between {count} people, so {names} each have {extra} more.",
+  "@severalTakeExtra": {
+    "placeholders": {
+      "total": { "type": "String" },
+      "count": { "type": "int" },
+      "names": { "type": "String" },
+      "extra": { "type": "String" }
+    }
+  },
+  "youAreNextForExtra": "Everyone takes turns, and you are next.",
+  "oneIsNextForExtra": "Everyone takes turns, and {name} is next.",
+  "@oneIsNextForExtra": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "expenseSaved": "Expense saved",
+  "expenseNotSaved": "The expense wasn’t saved. Try again.",
+  "discardExpense": "Discard this expense?",
+  "balances": "Balances",
+  "records": "Records",
+  "youAreOwed": "You are owed {amount}",
+  "@youAreOwed": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "youOwe": "You owe {amount}",
+  "@youOwe": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "youAreSettledUp": "You are settled up",
+  "settled": "Settled",
+  "youPaid": "You paid",
+  "onePaid": "{name} paid",
+  "@onePaid": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "severalPaid": "{names} paid",
+  "@severalPaid": {
+    "placeholders": {
+      "names": { "type": "String" }
+    }
+  },
+  "youInSentence": "you",
+  "youAmongPayers": "You",
+  "namesWithLast": "{names} and {last}",
+  "@namesWithLast": {
+    "placeholders": {
+      "names": { "type": "String" },
+      "last": { "type": "String" }
+    }
+  },
   "languageName": "English",
   "appSettings": "App settings",
   "language": "Language",

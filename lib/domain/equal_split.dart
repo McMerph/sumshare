@@ -1,5 +1,6 @@
 typedef EqualSplit = ({
   Map<int, int> shareByParticipantId,
+  Set<int> takesLeftoverIds,
   int nextForLeftoverId,
 });
 
@@ -24,6 +25,7 @@ EqualSplit splitEqually({
         if (sharedByIds.contains(id))
           id: takesLeftoverIds.contains(id) ? share + 1 : share,
     },
+    takesLeftoverIds: takesLeftoverIds,
     nextForLeftoverId: leftover == 0
         ? firstForLeftoverId
         : idAfter(takesLeftoverIds.last, participantIds),
