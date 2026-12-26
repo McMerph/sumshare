@@ -63,10 +63,14 @@ class _KeyboardListState extends State<KeyboardList> {
       child: Focus(
         autofocus: widget.autofocus,
         includeSemantics: false,
-        child: ListView(
+        // A ListView would hide what is off the screen from the Tab key.
+        child: SingleChildScrollView(
           controller: _controller,
           padding: widget.padding,
-          children: widget.children,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: widget.children,
+          ),
         ),
       ),
     ),

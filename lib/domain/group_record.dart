@@ -1,21 +1,35 @@
 import 'calendar_date.dart';
 
+sealed class GroupRecord {
+  const GroupRecord({
+    required this.id,
+    required this.date,
+    required this.position,
+    required this.note,
+  });
+
+  final int id;
+  final CalendarDate date;
+  final int position;
+  final String note;
+
+  bool involves(int participantId);
+}
+
 class Contribution {
   const Contribution({required this.payerId, required this.amount});
 
   final int payerId;
-
-  /// In minor units, such as cents.
   final int amount;
 }
 
-class Expense {
+class Expense extends GroupRecord {
   Expense({
-    required this.id,
+    required super.id,
     required this.title,
-    required this.date,
-    required this.position,
-    required this.note,
+    required super.date,
+    required super.position,
+    required super.note,
     required List<Contribution> contributions,
     required Map<int, int> shareByParticipantId,
     required this.firstForLeftoverId,
@@ -23,14 +37,7 @@ class Expense {
   }) : contributions = List.unmodifiable(contributions),
        shareByParticipantId = Map.unmodifiable(shareByParticipantId);
 
-  final int id;
   final String title;
-  final CalendarDate date;
-
-  /// The record with the highest position comes first in its day.
-  final int position;
-
-  final String note;
   final List<Contribution> contributions;
   final Map<int, int> shareByParticipantId;
   final int firstForLeftoverId;
@@ -54,11 +61,42 @@ class Expense {
     nextForLeftoverId: nextForLeftoverId ?? this.nextForLeftoverId,
   );
 
+  @override
   bool involves(int participantId) =>
       shareByParticipantId.containsKey(participantId) ||
       contributions.any(
         (contribution) => contribution.payerId == participantId,
       );
+}
+
+class Repayment extends GroupRecord {
+  const Repayment({
+    required super.id,
+    required this.fromId,
+    required this.toId,
+    required this.amount,
+    required super.date,
+    required super.position,
+    required super.note,
+  });
+
+  final int fromId;
+  final int toId;
+  final int amount;
+
+  Repayment copyWith({int? position}) => Repayment(
+    id: id,
+    fromId: fromId,
+    toId: toId,
+    amount: amount,
+    date: date,
+    position: position ?? this.position,
+    note: note,
+  );
+
+  @override
+  bool involves(int participantId) =>
+      fromId == participantId || toId == participantId;
 }
 
 int totalOf(Iterable<Contribution> contributions) =>

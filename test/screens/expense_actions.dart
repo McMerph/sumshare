@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/domain/group.dart';
 import 'package:sumshare/domain/group_currency.dart';
 import 'package:sumshare/screens/large_amount.dart';
+import 'package:sumshare/screens/records_view.dart';
 
 import 'screen_actions.dart';
 
@@ -12,6 +13,11 @@ Group friends({GroupCurrency currency = (code: 'USD', decimalPlaces: 2)}) =>
         .addParticipant('Sam')
         .addParticipant('Jo')
         .chooseYou(1);
+
+Finder recordTile(String title) => find.descendant(
+  of: find.byType(RecordsView),
+  matching: find.widgetWithText(ListTile, title),
+);
 
 Finder sharedByRow(String name) => find.widgetWithText(CheckboxListTile, name);
 

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../l10n/app_localizations.dart';
 import 'amount_format.dart';
 
 /// Shows separators only while nobody types in it. During typing, a comma meant
@@ -17,9 +18,24 @@ class AmountField {
 
   int? get amount => _amounts.parse(text);
 
-  bool get isTooLarge => _amounts.isTooLarge(text);
+  String? problemIn(AppLocalizations texts) {
+    if (_amounts.isTooLarge(text)) {
+      return texts.amountTooLarge(_amounts.largest);
+    }
+    if (amount == null) return texts.amountUnreadable(_amounts.example);
+    return null;
+  }
 
   void show(int amount) => controller.text = _amounts.formatForField(amount);
+
+  void showKeyboard() => focus.context
+      ?.findAncestorStateOfType<EditableTextState>()
+      ?.requestKeyboard();
+
+  void goTo() {
+    focus.requestFocus();
+    Scrollable.ensureVisible(focus.context!);
+  }
 
   void _focusChanged() {
     final amount = this.amount;

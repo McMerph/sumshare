@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sumshare/domain/calendar_date.dart';
-import 'package:sumshare/domain/expense.dart';
 import 'package:sumshare/domain/group.dart';
+import 'package:sumshare/domain/group_record.dart';
 import 'package:sumshare/domain/refusal.dart';
 
 const alexId = 1, samId = 2, joId = 3, kimId = 4;
@@ -23,8 +23,12 @@ Matcher isRefused(RefusalReason reason) => throwsA(
 );
 
 extension on Group {
-  Iterable<String> get titlesNewestFirst =>
-      expensesNewestFirst.map((expense) => expense.title);
+  Iterable<String> get labelsNewestFirst => recordsNewestFirst.map(
+    (record) => switch (record) {
+      Expense() => record.title,
+      Repayment() => record.note,
+    },
+  );
 
   Group spend(
     String title,
@@ -38,6 +42,34 @@ extension on Group {
         Contribution(payerId: key, amount: value),
     ],
     sharedByIds: sharedByIds,
+  );
+
+  Group repay({
+    required int fromId,
+    required int toId,
+    required int amount,
+    CalendarDate? date,
+    String note = '',
+  }) => addRepayment(
+    fromId: fromId,
+    toId: toId,
+    amount: amount,
+    date: date ?? friday,
+    note: note,
+  );
+
+  Group changeRepayment(
+    int id, {
+    required int fromId,
+    required int toId,
+    required int amount,
+  }) => editRepayment(
+    id,
+    fromId: fromId,
+    toId: toId,
+    amount: amount,
+    date: friday,
+    note: '',
   );
 }
 
@@ -282,7 +314,7 @@ void main() {
       group = spendOn(group, CalendarDate(2027, 1, 2), 'Flight');
       group = spendOn(group, thursday, 'Fuel');
 
-      expect(group.titlesNewestFirst, [
+      expect(group.labelsNewestFirst, [
         'Flight',
         'Lunch',
         'Breakfast',
@@ -466,12 +498,12 @@ void main() {
         sharedByIds: everyoneIds,
       );
 
-      expect(withBreakfastOn(friday).titlesNewestFirst, [
+      expect(withBreakfastOn(friday).labelsNewestFirst, [
         'Dinner',
         'Lunch',
         'Breakfast',
       ]);
-      expect(movedAwayAndBack.titlesNewestFirst, [
+      expect(movedAwayAndBack.labelsNewestFirst, [
         'Breakfast',
         'Dinner',
         'Lunch',
@@ -480,22 +512,22 @@ void main() {
 
     test('moving one within its day changes only the order in the list', () {
       final group = fourMeals();
-      final lunchOnTop = group.moveExpense(2, toIndex: 0);
-      final dinnerLast = group.moveExpense(4, toIndex: 3);
+      final lunchOnTop = group.moveRecord(2, toIndex: 0);
+      final dinnerLast = group.moveRecord(4, toIndex: 3);
 
-      expect(group.titlesNewestFirst, [
+      expect(group.labelsNewestFirst, [
         'Dinner',
         'Coffee',
         'Lunch',
         'Breakfast',
       ]);
-      expect(lunchOnTop.titlesNewestFirst, [
+      expect(lunchOnTop.labelsNewestFirst, [
         'Lunch',
         'Dinner',
         'Coffee',
         'Breakfast',
       ]);
-      expect(dinnerLast.titlesNewestFirst, [
+      expect(dinnerLast.labelsNewestFirst, [
         'Coffee',
         'Lunch',
         'Breakfast',
@@ -518,9 +550,9 @@ void main() {
             contributions: const [Contribution(payerId: alexId, amount: 900)],
             sharedByIds: everyoneIds,
           )
-          .moveExpense(4, toIndex: 0);
+          .moveRecord(4, toIndex: 0);
 
-      expect(group.titlesNewestFirst, [
+      expect(group.labelsNewestFirst, [
         'Dinner',
         'Lunch',
         'Breakfast',
@@ -533,7 +565,7 @@ void main() {
       final group = friends()
           .spend('Breakfast', {alexId: 1000})
           .spend('Lunch', {alexId: 1000})
-          .moveExpense(1, toIndex: 0)
+          .moveRecord(1, toIndex: 0)
           .spend('Dinner', {alexId: 1000});
 
       expect(group.expenses.last.shareByParticipantId, {
@@ -740,17 +772,96 @@ void main() {
   group('repayments', () {
     test(r'of $10 from Sam and $40 from Jo settle the road trip', () {
       final group = roadTrip()
-          .addRepayment(fromId: samId, toId: alexId, amount: 1000)
-          .addRepayment(fromId: joId, toId: alexId, amount: 4000);
+          .repay(fromId: samId, toId: alexId, amount: 1000)
+          .repay(fromId: joId, toId: alexId, amount: 4000);
 
       expect(group.balanceByParticipantId, {alexId: 0, samId: 0, joId: 0});
       expect(group.suggestedRepayments, isEmpty);
     });
 
+    test('keep their date and note, which can be edited', () {
+      final group = roadTrip().addRepayment(
+        fromId: joId,
+        toId: alexId,
+        amount: 4000,
+        date: thursday,
+        note: ' Cash at the airport ',
+      );
+      final edited = group.editRepayment(
+        group.repayments.single.id,
+        fromId: joId,
+        toId: alexId,
+        amount: 4000,
+        date: friday,
+        note: ' By card ',
+      );
+
+      expect(group.repayments.single.date, thursday);
+      expect(group.repayments.single.note, 'Cash at the airport');
+      expect(edited.repayments.single.date, friday);
+      expect(edited.repayments.single.note, 'By card');
+    });
+
+    test('are listed with expenses, and the one added last comes first', () {
+      final group = friends()
+          .spend('Hotel', {alexId: 9000})
+          .repay(fromId: joId, toId: alexId, amount: 1000, note: 'Cash')
+          .spend('Fuel', {samId: 3000})
+          .repay(
+            fromId: joId,
+            toId: alexId,
+            amount: 500,
+            date: thursday,
+            note: 'Card',
+          );
+
+      expect(group.labelsNewestFirst, ['Fuel', 'Cash', 'Hotel', 'Card']);
+    });
+
+    test('can be moved above an expense of the same day, and back', () {
+      final group = friends()
+          .spend('Hotel', {alexId: 9000})
+          .repay(fromId: joId, toId: alexId, amount: 1000, note: 'Cash')
+          .spend('Fuel', {samId: 3000});
+      final cashOnTop = group.moveRecord(2, toIndex: 0);
+      final hotelOnTop = cashOnTop.moveRecord(1, toIndex: 0);
+
+      expect(cashOnTop.labelsNewestFirst, ['Cash', 'Fuel', 'Hotel']);
+      expect(hotelOnTop.labelsNewestFirst, ['Hotel', 'Cash', 'Fuel']);
+      expect(cashOnTop.balanceByParticipantId, group.balanceByParticipantId);
+    });
+
+    test('go to the top of a new day, and otherwise keep their place', () {
+      final group = friends()
+          .repay(fromId: joId, toId: alexId, amount: 1000, note: 'Cash')
+          .spend('Fuel', {samId: 3000})
+          .addExpense(
+            title: 'Hotel',
+            date: thursday,
+            contributions: const [Contribution(payerId: alexId, amount: 9000)],
+            sharedByIds: everyoneIds,
+          );
+      Group withCashOn(CalendarDate date) => group.editRepayment(
+        1,
+        fromId: joId,
+        toId: alexId,
+        amount: 2000,
+        date: date,
+        note: 'Cash',
+      );
+
+      expect(withCashOn(friday).labelsNewestFirst, ['Fuel', 'Cash', 'Hotel']);
+      expect(withCashOn(thursday).labelsNewestFirst, ['Fuel', 'Cash', 'Hotel']);
+      expect(
+        withCashOn(thursday).recordsNewestFirst.map((record) => record.date),
+        [friday, thursday, thursday],
+      );
+    });
+
     test('stand on their own when an expense is deleted', () {
       final group = friends()
           .spend('Lunch', {alexId: 2000}, {samId})
-          .addRepayment(fromId: samId, toId: alexId, amount: 2000)
+          .repay(fromId: samId, toId: alexId, amount: 2000)
           .deleteExpense(1);
 
       expect(group.balanceByParticipantId, {
@@ -761,19 +872,15 @@ void main() {
     });
 
     test('can be edited and deleted', () {
-      final group = roadTrip().addRepayment(
-        fromId: samId,
-        toId: alexId,
-        amount: 100,
-      );
+      final group = roadTrip().repay(fromId: samId, toId: alexId, amount: 100);
 
       expect(
         group
-            .editRepayment(1, fromId: joId, toId: alexId, amount: 4000)
+            .changeRepayment(3, fromId: joId, toId: alexId, amount: 4000)
             .balanceByParticipantId,
         {alexId: 1000, samId: -1000, joId: 0},
       );
-      expect(group.deleteRepayment(1).balanceByParticipantId, {
+      expect(group.deleteRepayment(3).balanceByParticipantId, {
         alexId: 5000,
         samId: -1000,
         joId: -4000,
@@ -781,52 +888,45 @@ void main() {
     });
 
     test('follow the same rules when edited', () {
-      final group = roadTrip().addRepayment(
-        fromId: samId,
-        toId: alexId,
-        amount: 1000,
-      );
+      final group = roadTrip().repay(fromId: samId, toId: alexId, amount: 1000);
 
       expect(
-        () => group.editRepayment(1, fromId: samId, toId: samId, amount: 1000),
+        () =>
+            group.changeRepayment(3, fromId: samId, toId: samId, amount: 1000),
         isRefused(RefusalReason.repaidThemselves),
       );
       expect(
-        () => group.editRepayment(1, fromId: samId, toId: alexId, amount: 0),
+        () => group.changeRepayment(3, fromId: samId, toId: alexId, amount: 0),
         isRefused(RefusalReason.amountNotPositive),
       );
       expect(
-        () => group.editRepayment(1, fromId: 9, toId: alexId, amount: 1000),
+        () => group.changeRepayment(3, fromId: 9, toId: alexId, amount: 1000),
         isRefused(RefusalReason.unknownParticipant),
       );
     });
 
     test('need two different people and a positive amount', () {
       expect(
-        () => roadTrip().addRepayment(fromId: samId, toId: samId, amount: 100),
+        () => roadTrip().repay(fromId: samId, toId: samId, amount: 100),
         isRefused(RefusalReason.repaidThemselves),
       );
       expect(
-        () => roadTrip().addRepayment(fromId: samId, toId: alexId, amount: 0),
+        () => roadTrip().repay(fromId: samId, toId: alexId, amount: 0),
         isRefused(RefusalReason.amountNotPositive),
       );
       expect(
-        () => roadTrip().addRepayment(fromId: samId, toId: alexId, amount: -1),
+        () => roadTrip().repay(fromId: samId, toId: alexId, amount: -1),
         isRefused(RefusalReason.amountNotPositive),
       );
       expect(
-        () => roadTrip().addRepayment(fromId: 9, toId: alexId, amount: 100),
+        () => roadTrip().repay(fromId: 9, toId: alexId, amount: 100),
         isRefused(RefusalReason.unknownParticipant),
       );
     });
   });
 
   test('changing a record that does not exist is refused', () {
-    final group = roadTrip().addRepayment(
-      fromId: samId,
-      toId: alexId,
-      amount: 1000,
-    );
+    final group = roadTrip().repay(fromId: samId, toId: alexId, amount: 1000);
     final unknown = isRefused(RefusalReason.unknownRecord);
 
     expect(
@@ -840,10 +940,10 @@ void main() {
       ),
       unknown,
     );
-    expect(() => group.moveExpense(9, toIndex: 0), unknown);
+    expect(() => group.moveRecord(9, toIndex: 0), unknown);
     expect(() => group.deleteExpense(9), unknown);
     expect(
-      () => group.editRepayment(9, fromId: samId, toId: alexId, amount: 1000),
+      () => group.changeRepayment(9, fromId: samId, toId: alexId, amount: 1000),
       unknown,
     );
     expect(() => group.deleteRepayment(9), unknown);
@@ -883,11 +983,8 @@ void main() {
     });
 
     test('can be ignored by repaying a different amount', () {
-      Group joSendsAlex(int amount) => chainOfDebts().addRepayment(
-        fromId: joId,
-        toId: alexId,
-        amount: amount,
-      );
+      Group joSendsAlex(int amount) =>
+          chainOfDebts().repay(fromId: joId, toId: alexId, amount: amount);
 
       expect(joSendsAlex(1000).balanceByParticipantId, {
         alexId: 2000,
@@ -902,22 +999,14 @@ void main() {
     });
 
     test('disappear once people have repaid everything in their own way', () {
-      final first = fourFriends().addRepayment(
+      final first = fourFriends().repay(
         fromId: joId,
         toId: samId,
         amount: 1000,
       );
-      final second = first.addRepayment(
-        fromId: joId,
-        toId: alexId,
-        amount: 2500,
-      );
-      final third = second.addRepayment(
-        fromId: kimId,
-        toId: alexId,
-        amount: 1500,
-      );
-      final last = third.addRepayment(fromId: kimId, toId: samId, amount: 1000);
+      final second = first.repay(fromId: joId, toId: alexId, amount: 2500);
+      final third = second.repay(fromId: kimId, toId: alexId, amount: 1500);
+      final last = third.repay(fromId: kimId, toId: samId, amount: 1000);
 
       expect(
         [
@@ -948,7 +1037,7 @@ void main() {
     });
 
     test('break ties between people who owe by who joined first', () {
-      final group = fourFriends().addRepayment(
+      final group = fourFriends().repay(
         fromId: joId,
         toId: samId,
         amount: 1000,
@@ -963,18 +1052,45 @@ void main() {
   });
 
   group('an overpayment', () {
-    test('is more than the sender owes or the recipient is owed', () {
-      bool isOver(int fromId, int toId, int amount) => fourFriends()
-          .isOverpayment(fromId: fromId, toId: toId, amount: amount);
+    Overpayment? overpayment(int fromId, int toId, int amount) =>
+        fourFriends().overpaymentOf(fromId: fromId, toId: toId, amount: amount);
 
-      expect(isOver(joId, samId, 2000), isFalse);
-      expect(isOver(joId, samId, 2500), isTrue, reason: 'Sam is owed only 20');
-      expect(isOver(kimId, alexId, 3000), isTrue, reason: 'Kim owes only 25');
-      expect(isOver(alexId, samId, 1), isTrue, reason: 'Alex owes nothing');
+    test('is more than the sender owes', () {
+      expect(overpayment(kimId, alexId, 2500), isNull);
+      expect(overpayment(kimId, alexId, 3000), (
+        reason: OverpaymentReason.senderOwesLess,
+        limit: 2500,
+        extra: 500,
+      ));
     });
 
+    test('is more than the recipient is owed', () {
+      expect(overpayment(joId, samId, 2000), isNull);
+      expect(overpayment(joId, samId, 2500), (
+        reason: OverpaymentReason.recipientIsOwedLess,
+        limit: 2000,
+        extra: 500,
+      ));
+    });
+
+    test(
+      'is any amount if the sender owes or the recipient is owed nothing',
+      () {
+        expect(overpayment(alexId, samId, 100), (
+          reason: OverpaymentReason.senderOwesLess,
+          limit: 0,
+          extra: 100,
+        ));
+        expect(overpayment(joId, kimId, 100), (
+          reason: OverpaymentReason.recipientIsOwedLess,
+          limit: 0,
+          extra: 100,
+        ));
+      },
+    );
+
     test('can still be recorded', () {
-      final group = fourFriends().addRepayment(
+      final group = fourFriends().repay(
         fromId: joId,
         toId: samId,
         amount: 2500,
@@ -991,16 +1107,16 @@ void main() {
     test('does not count the old amount of a repayment being edited', () {
       final group = friends()
           .spend('Lunch', {alexId: 2000}, {samId})
-          .addRepayment(fromId: samId, toId: alexId, amount: 2000);
-      bool isOver(int amount) => group.isOverpayment(
+          .repay(fromId: samId, toId: alexId, amount: 2000);
+      Overpayment? overpayment(int amount) => group.overpaymentOf(
         fromId: samId,
         toId: alexId,
         amount: amount,
-        editedRepaymentId: 1,
+        editedRepaymentId: 2,
       );
 
-      expect(isOver(2000), isFalse);
-      expect(isOver(2001), isTrue);
+      expect(overpayment(2000), isNull);
+      expect(overpayment(2001)!.extra, 1);
     });
   });
 
@@ -1024,11 +1140,7 @@ void main() {
     });
 
     test('is refused if they sent or received a repayment', () {
-      final group = friends().addRepayment(
-        fromId: joId,
-        toId: samId,
-        amount: 100,
-      );
+      final group = friends().repay(fromId: joId, toId: samId, amount: 100);
       final inUse = isRefused(RefusalReason.participantInUse);
 
       expect(() => group.deleteParticipant(joId), inUse);

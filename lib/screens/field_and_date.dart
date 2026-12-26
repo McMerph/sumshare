@@ -1,13 +1,37 @@
 import 'package:material_ui/material_ui.dart';
 
-class TitleAndDate extends StatelessWidget {
-  const TitleAndDate({super.key, required this.title, required this.date});
+import '../domain/calendar_date.dart';
+import '../l10n/app_localizations.dart';
+import 'shown_date.dart';
 
-  final Widget title;
-  final Widget date;
+class FieldAndDate extends StatelessWidget {
+  const FieldAndDate({
+    super.key,
+    required this.field,
+    required this.date,
+    required this.onDateChosen,
+  });
+
+  final Widget field;
+  final CalendarDate date;
+  final ValueChanged<CalendarDate> onDateChosen;
+
+  Future<void> _chooseDate(BuildContext context) async {
+    final choice = await showDatePicker(
+      context: context,
+      initialDate: DateTime(date.year, date.month, date.day),
+      currentDate: DateTime(today.year, today.month, today.day),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200),
+    );
+    if (choice != null && context.mounted) {
+      onDateChosen(CalendarDate.of(choice));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
     final fieldColor = Theme.of(context).colorScheme.surfaceContainerHighest;
     final styledDate = TextButtonTheme(
       data: TextButtonThemeData(
@@ -18,7 +42,13 @@ class TitleAndDate extends StatelessWidget {
           textStyle: const TextStyle(fontSize: 16),
         ).merge(TextButtonTheme.of(context).style),
       ),
-      child: date,
+      child: Tooltip(
+        message: texts.date,
+        child: TextButton(
+          onPressed: () => _chooseDate(context),
+          child: Text(shownDate(date, texts)),
+        ),
+      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -32,7 +62,7 @@ class TitleAndDate extends StatelessWidget {
             Flexible(
               flex: fitsBeside ? 1 : 0,
               fit: fitsBeside ? FlexFit.tight : FlexFit.loose,
-              child: title,
+              child: field,
             ),
             styledDate,
           ],

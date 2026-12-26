@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/domain/calendar_date.dart';
-import 'package:sumshare/domain/expense.dart';
+import 'package:sumshare/domain/group_record.dart';
 import 'package:sumshare/domain/group.dart';
 import 'package:sumshare/domain/group_currency.dart';
 import 'package:sumshare/screens/balances_view.dart';

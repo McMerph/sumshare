@@ -2,14 +2,17 @@ import 'dart:math';
 
 import 'calendar_date.dart';
 import 'equal_split.dart';
-import 'expense.dart';
 import 'group_currency.dart';
+import 'group_record.dart';
 import 'participant.dart';
 import 'refusal.dart';
-import 'repayment.dart';
 import 'suggested_repayments.dart';
 
 typedef Summary = ({int paid, int share, int balance});
+
+enum OverpaymentReason { senderOwesLess, recipientIsOwedLess }
+
+typedef Overpayment = ({OverpaymentReason reason, int limit, int extra});
 
 class Group {
   const Group({
@@ -40,6 +43,11 @@ class Group {
   Participant? get you =>
       participants.where((participant) => participant.id == youId).firstOrNull;
 
+  Participant participantWithId(int id) {
+    _requireParticipants([id]);
+    return participants.firstWhere((participant) => participant.id == id);
+  }
+
   List<int> get _participantIds => [
     for (final participant in participants) participant.id,
   ];
@@ -48,12 +56,13 @@ class Group {
       ? participants.first.id
       : expenses.last.nextForLeftoverId;
 
-  Expense expenseWithId(int id) {
-    _requireRecord(id, expenses.map((expense) => expense.id));
-    return expenses.firstWhere((expense) => expense.id == id);
-  }
+  List<GroupRecord> get _records => [...expenses, ...repayments];
 
-  List<Expense> get expensesNewestFirst => [...expenses]
+  Expense expenseWithId(int id) => _withId(id, expenses);
+
+  Repayment repaymentWithId(int id) => _withId(id, repayments);
+
+  List<GroupRecord> get recordsNewestFirst => _records
     ..sort((first, second) {
       final byDate = second.date.compareTo(first.date);
       return byDate == 0 ? second.position - first.position : byDate;
@@ -85,7 +94,7 @@ class Group {
   List<SuggestedRepayment> get suggestedRepayments =>
       suggestRepayments(balanceByParticipantId);
 
-  bool isOverpayment({
+  Overpayment? overpaymentOf({
     required int fromId,
     required int toId,
     required int amount,
@@ -94,8 +103,23 @@ class Group {
     final before = editedRepaymentId == null
         ? this
         : deleteRepayment(editedRepaymentId);
-    return amount > max(0, -before.summaryOf(fromId).balance) ||
-        amount > max(0, before.summaryOf(toId).balance);
+    final senderOwes = max(0, -before.summaryOf(fromId).balance);
+    final recipientIsOwed = max(0, before.summaryOf(toId).balance);
+    if (amount > senderOwes) {
+      return (
+        reason: OverpaymentReason.senderOwesLess,
+        limit: senderOwes,
+        extra: amount - senderOwes,
+      );
+    }
+    if (amount > recipientIsOwed) {
+      return (
+        reason: OverpaymentReason.recipientIsOwedLess,
+        limit: recipientIsOwed,
+        extra: amount - recipientIsOwed,
+      );
+    }
+    return null;
   }
 
   Group addParticipant(String name) => _copy(
@@ -125,10 +149,7 @@ class Group {
 
   Group deleteParticipant(int id) {
     _requireParticipants([id]);
-    final inUse =
-        expenses.any((expense) => expense.involves(id)) ||
-        repayments.any((repayment) => repayment.involves(id));
-    if (inUse) {
+    if (_records.any((record) => record.involves(id))) {
       throw const ChangeRefusedException(RefusalReason.participantInUse);
     }
     final successorId = idAfter(id, _participantIds);
@@ -215,7 +236,7 @@ class Group {
       expenses: [
         ...expenses,
         Expense(
-          id: _nextId(expenses.map((expense) => expense.id)),
+          id: _nextRecordId,
           title: title.trim(),
           date: date,
           position: _topPositionOn(date),
@@ -262,31 +283,35 @@ class Group {
     );
   }
 
-  Group moveExpense(int id, {required int toIndex}) {
-    final date = expenseWithId(id).date;
-    final day = expensesNewestFirst
-        .where((expense) => expense.date == date)
+  Group moveRecord(int id, {required int toIndex}) {
+    final date = _withId(id, _records).date;
+    final day = recordsNewestFirst
+        .where((record) => record.date == date)
         .toList();
     final idsInOrder = [
-      for (final expense in day)
-        if (expense.id != id) expense.id,
+      for (final record in day)
+        if (record.id != id) record.id,
     ]..insert(toIndex, id);
     final positionById = {
-      for (final (index, expenseId) in idsInOrder.indexed)
-        expenseId: day[index].position,
+      for (final (index, recordId) in idsInOrder.indexed)
+        recordId: day[index].position,
     };
     return _copy(
       expenses: [
         for (final expense in expenses)
           expense.copyWith(position: positionById[expense.id]),
       ],
+      repayments: [
+        for (final repayment in repayments)
+          repayment.copyWith(position: positionById[repayment.id]),
+      ],
     );
   }
 
   Group deleteExpense(int id) {
-    _requireRecord(id, expenses.map((expense) => expense.id));
+    final deleted = expenseWithId(id);
     return _copy(
-      expenses: expenses.where((expense) => expense.id != id).toList(),
+      expenses: expenses.where((expense) => expense != deleted).toList(),
     );
   }
 
@@ -294,14 +319,19 @@ class Group {
     required int fromId,
     required int toId,
     required int amount,
+    required CalendarDate date,
+    String note = '',
   }) => _copy(
     repayments: [
       ...repayments,
       _checkedRepayment(
-        id: _nextId(repayments.map((repayment) => repayment.id)),
+        id: _nextRecordId,
         fromId: fromId,
         toId: toId,
         amount: amount,
+        date: date,
+        position: _topPositionOn(date),
+        note: note,
       ),
     ],
   );
@@ -311,13 +341,18 @@ class Group {
     required int fromId,
     required int toId,
     required int amount,
+    required CalendarDate date,
+    required String note,
   }) {
-    _requireRecord(id, repayments.map((repayment) => repayment.id));
+    final old = repaymentWithId(id);
     final edited = _checkedRepayment(
       id: id,
       fromId: fromId,
       toId: toId,
       amount: amount,
+      date: date,
+      position: date == old.date ? old.position : _topPositionOn(date),
+      note: note,
     );
     return _copy(
       repayments: [
@@ -328,9 +363,11 @@ class Group {
   }
 
   Group deleteRepayment(int id) {
-    _requireRecord(id, repayments.map((repayment) => repayment.id));
+    final deleted = repaymentWithId(id);
     return _copy(
-      repayments: repayments.where((repayment) => repayment.id != id).toList(),
+      repayments: repayments
+          .where((repayment) => repayment != deleted)
+          .toList(),
     );
   }
 
@@ -339,6 +376,9 @@ class Group {
     required int fromId,
     required int toId,
     required int amount,
+    required CalendarDate date,
+    required int position,
+    required String note,
   }) {
     if (fromId == toId) {
       throw const ChangeRefusedException(RefusalReason.repaidThemselves);
@@ -347,7 +387,15 @@ class Group {
       throw const ChangeRefusedException(RefusalReason.amountNotPositive);
     }
     _requireParticipants([fromId, toId]);
-    return Repayment(id: id, fromId: fromId, toId: toId, amount: amount);
+    return Repayment(
+      id: id,
+      fromId: fromId,
+      toId: toId,
+      amount: amount,
+      date: date,
+      position: position,
+      note: note.trim(),
+    );
   }
 
   void _checkExpense(
@@ -404,18 +452,21 @@ class Group {
     }
   }
 
-  void _requireRecord(int id, Iterable<int> ids) {
-    if (!ids.contains(id)) {
-      throw const ChangeRefusedException(RefusalReason.unknownRecord);
-    }
-  }
+  static T _withId<T extends GroupRecord>(int id, List<T> records) =>
+      records.firstWhere(
+        (record) => record.id == id,
+        orElse: () =>
+            throw const ChangeRefusedException(RefusalReason.unknownRecord),
+      );
 
   int _topPositionOn(CalendarDate date) =>
-      expenses
-          .where((expense) => expense.date == date)
-          .map((expense) => expense.position)
+      _records
+          .where((record) => record.date == date)
+          .map((record) => record.position)
           .fold(0, max) +
       1;
+
+  int get _nextRecordId => _nextId(_records.map((record) => record.id));
 
   static int _nextId(Iterable<int> ids) => ids.fold(0, max) + 1;
 

@@ -3,8 +3,8 @@ import 'package:sqlite_async/native.dart';
 import 'package:sqlite_async/sqlite_async.dart';
 
 import '../domain/calendar_date.dart';
-import '../domain/expense.dart';
 import '../domain/group.dart';
+import '../domain/group_record.dart';
 import '../domain/participant.dart';
 import 'storage.dart';
 import 'migrations.dart';
@@ -54,9 +54,14 @@ class SqliteStorage implements Storage {
       'SELECT group_id, expense_id, participant_id, amount '
       'FROM shares ORDER BY group_id, expense_id, participant_id',
     );
+    final repaymentRows = await transaction.getAll(
+      'SELECT group_id, id, from_id, to_id, amount, date, position, note '
+      'FROM repayments ORDER BY group_id, id',
+    );
 
     final participantRowsByGroupId = participantRows.groupListsBy(_groupId);
     final expenseRowsByGroupId = expenseRows.groupListsBy(_groupId);
+    final repaymentRowsByGroupId = repaymentRows.groupListsBy(_groupId);
     final contributionRowsByExpenseKey = contributionRows.groupListsBy(
       _expenseKey,
     );
@@ -86,6 +91,16 @@ class SqliteStorage implements Storage {
       );
     }
 
+    Repayment repaymentFrom(_Row row) => Repayment(
+      id: row['id'] as int,
+      fromId: row['from_id'] as int,
+      toId: row['to_id'] as int,
+      amount: row['amount'] as int,
+      date: CalendarDate.parse(row['date'] as String),
+      position: row['position'] as int,
+      note: row['note'] as String,
+    );
+
     return [
       for (final row in groupRows)
         Group(
@@ -102,6 +117,9 @@ class SqliteStorage implements Storage {
           ]),
           expenses: List.unmodifiable(
             (expenseRowsByGroupId[row['id']] ?? <_Row>[]).map(expenseFrom),
+          ),
+          repayments: List.unmodifiable(
+            (repaymentRowsByGroupId[row['id']] ?? <_Row>[]).map(repaymentFrom),
           ),
         ),
     ];
@@ -170,6 +188,24 @@ class SqliteStorage implements Storage {
           for (final MapEntry(key: participantId, value: amount)
               in expense.shareByParticipantId.entries)
             [group.id, expense.id, participantId, amount],
+      ],
+    );
+    await transaction.executeBatch(
+      'INSERT INTO repayments '
+      '(group_id, id, from_id, to_id, amount, date, position, note) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        for (final repayment in group.repayments)
+          [
+            group.id,
+            repayment.id,
+            repayment.fromId,
+            repayment.toId,
+            repayment.amount,
+            repayment.date.isoText,
+            repayment.position,
+            repayment.note,
+          ],
       ],
     );
   });

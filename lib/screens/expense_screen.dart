@@ -2,27 +2,28 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../domain/calendar_date.dart';
-import '../domain/expense.dart';
+import '../domain/group_record.dart';
 import '../domain/group.dart';
 import '../domain/refusal.dart';
 import '../l10n/app_localizations.dart';
 import 'amount_field.dart';
 import 'amount_format.dart';
 import 'ask_first.dart';
+import 'delete_button.dart';
+import 'field_and_date.dart';
 import 'form_page.dart';
 import 'large_amount.dart';
 import 'leftover_explanation.dart';
+import 'note_field.dart';
 import 'participant_dot.dart';
 import 'payer_row.dart';
 import 'problem_text.dart';
+import 'save_and_close.dart';
 import 'saved_data.dart';
 import 'section_heading.dart';
 import 'shared_by_list.dart';
-import 'show_message.dart';
 import 'shown_date.dart';
 import 'shown_name.dart';
-import 'title_and_date.dart';
 
 class ExpenseScreen extends StatefulWidget {
   const ExpenseScreen({
@@ -137,37 +138,10 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
     _problem = null;
   });
 
-  Future<void> _chooseDate() async {
-    final choice = await showDatePicker(
-      context: context,
-      initialDate: DateTime(_date.year, _date.month, _date.day),
-      currentDate: DateTime(today.year, today.month, today.day),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
-    );
-    if (choice != null && mounted) {
-      _change(() => _date = CalendarDate.of(choice));
-    }
-  }
-
-  void _showAmountKeyboard() => _firstPayerField.focus.context
-      ?.findAncestorStateOfType<EditableTextState>()
-      ?.requestKeyboard();
-
-  void _goTo(AmountField field) {
-    field.focus.requestFocus();
-    Scrollable.ensureVisible(field.focus.context!);
-  }
-
   String? _amountProblemOf(int participantId) {
     final texts = AppLocalizations.of(context);
     final field = _paidFieldByParticipantId[participantId]!;
-    if (field.isTooLarge) {
-      return texts.amountTooLarge(_amounts.largest);
-    }
-    if (field.amount == null) {
-      return texts.amountUnreadable(_amounts.example);
-    }
+    if (field.problemIn(texts) case final problem?) return problem;
     return _problem == _Problem.amountMissing &&
             participantId == _defaultPayerId
         ? texts.amountMissing
@@ -182,12 +156,12 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
 
   Group? _groupWithExpense() {
     if (_unreadableField case final field?) {
-      _goTo(field);
+      field.goTo();
       return null;
     }
     if (_contributions.isEmpty) {
       setState(() => _problem = _Problem.amountMissing);
-      _goTo(_firstPayerField);
+      _firstPayerField.goTo();
       return null;
     }
     try {
@@ -241,9 +215,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
     final deletes = await askFirst(
       context,
       question: texts.deleteExpenseQuestion(expense.title),
-      explanation: texts.deleteExpenseExplanation(
-        _amounts.format(expense.total),
-      ),
+      explanation: texts.deleteExplanation(_amounts.format(expense.total)),
       no: texts.cancel,
       yes: texts.delete,
     );
@@ -262,19 +234,17 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
     required _Problem problem,
   }) async {
     setState(() => _isSaving = true);
-    try {
-      await widget.savedData.saveGroup(group);
-    } on Exception {
-      if (!mounted) return;
-      setState(() {
-        _problem = problem;
-        _isSaving = false;
-      });
-      return;
-    }
-    if (!mounted) return;
-    showMessage(ScaffoldMessenger.of(context), message);
-    Navigator.of(context).pop();
+    final isSaved = await saveAndClose(
+      context,
+      savedData: widget.savedData,
+      group: group,
+      message: message,
+    );
+    if (isSaved || !mounted) return;
+    setState(() {
+      _problem = problem;
+      _isSaving = false;
+    });
   }
 
   @override
@@ -309,7 +279,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
           LargeAmount(
             amounts: amounts,
             amount: total,
-            onTap: _showAmountKeyboard,
+            onTap: () => _firstPayerField.showKeyboard(),
           ),
           const SizedBox(height: 16),
           SectionHeading(title: texts.paidBy),
@@ -330,8 +300,8 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
               onChanged: _change,
             ),
           const SizedBox(height: 16),
-          TitleAndDate(
-            title: TextField(
+          FieldAndDate(
+            field: TextField(
               controller: _title,
               focusNode: _titleFocus,
               textCapitalization: TextCapitalization.sentences,
@@ -344,25 +314,11 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
                     : null,
               ),
             ),
-            date: Tooltip(
-              message: texts.date,
-              child: TextButton(
-                onPressed: _chooseDate,
-                child: Text(shownDate(_date, texts)),
-              ),
-            ),
+            date: _date,
+            onDateChosen: (date) => _change(() => _date = date),
           ),
           const SizedBox(height: 8),
-          TextField(
-            controller: _note,
-            minLines: 1,
-            maxLines: 4,
-            keyboardType: TextInputType.text,
-            textCapitalization: TextCapitalization.sentences,
-            textInputAction: TextInputAction.done,
-            onChanged: (_) => _change(),
-            decoration: InputDecoration(labelText: texts.note),
-          ),
+          NoteField(controller: _note, onChanged: _change),
           const SizedBox(height: 16),
           SectionHeading(
             key: _sharedByKey,
@@ -400,15 +356,9 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
           ],
           if (widget.expenseId case final id?) ...[
             const SizedBox(height: 16),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                onPressed: () => _delete(id),
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                ),
-                child: Text(texts.deleteExpense),
-              ),
+            DeleteButton(
+              label: texts.deleteExpense,
+              onPressed: () => _delete(id),
             ),
           ],
         ],

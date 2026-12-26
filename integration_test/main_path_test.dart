@@ -3,17 +3,15 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
-import 'package:sumshare/screens/expense_tile.dart';
 import 'package:sumshare/screens/form_page.dart';
 import 'package:sumshare/storage/sqlite_storage.dart';
 
 import '../test/screens/expense_actions.dart';
+import '../test/screens/repayment_actions.dart';
 import '../test/screens/screen_actions.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-
-  Finder expenseTile(String title) => find.widgetWithText(ExpenseTile, title);
 
   // pumpAndSettle stops when nothing moves, even if the database is still busy.
   Future<void> waitUntilSaved(WidgetTester tester) async {
@@ -41,7 +39,7 @@ void main() {
     required double distance,
   }) async {
     final handle = find.descendant(
-      of: expenseTile(title),
+      of: recordTile(title),
       matching: find.byIcon(Icons.drag_indicator),
     );
     final gesture = await tester.startGesture(tester.getCenter(handle));
@@ -54,7 +52,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a group and its expenses are saved on this device', (
+  testWidgets('a group and its records are saved on this device', (
     tester,
   ) async {
     final appFolder = await getApplicationSupportDirectory();
@@ -73,7 +71,7 @@ void main() {
     await addExpense(tester, 'Hotel', '9');
     await waitUntilSaved(tester);
     await openTab(tester, 'Records');
-    await tapOn(tester, expenseTile('Hotel'));
+    await tapOn(tester, recordTile('Hotel'));
     await enter(tester, paidField('You'), '90');
     await tap(tester, 'Save');
     await waitUntilSaved(tester);
@@ -87,7 +85,7 @@ void main() {
     await dragUp(
       tester,
       'Breakfast',
-      distance: tester.getSize(expenseTile('Dinner')).height,
+      distance: tester.getSize(recordTile('Dinner')).height,
     );
 
     expectAbove(tester, 'Breakfast', 'Dinner');
@@ -96,8 +94,14 @@ void main() {
 
     expectBalances({'You': r'+$80.00', 'Sam': r'−$40.00', 'Jo': r'−$40.00'});
 
+    await tapOn(tester, recordButtonFor(r'Jo pays you $40.00'));
+    await tap(tester, 'Save');
+    await waitUntilSaved(tester);
+
+    expectBalances({'You': r'+$40.00', 'Sam': r'−$40.00', 'Jo': r'$0.00'});
+
     await openTab(tester, 'Records');
-    await tapOn(tester, expenseTile('Dinner'));
+    await tapOn(tester, recordTile('Dinner'));
     await tap(tester, 'Delete expense');
     await tap(tester, 'Delete');
     await waitUntilSaved(tester);
@@ -107,11 +111,12 @@ void main() {
     await openAppWith(tester, storage);
     await tap(tester, 'Trip');
 
-    expectBalances({'You': r'+$66.66', 'Sam': r'−$33.33', 'Jo': r'−$33.33'});
+    expectBalances({'You': r'+$26.66', 'Sam': r'−$33.33', 'Jo': r'+$6.67'});
 
     await openTab(tester, 'Records');
 
     expectAbove(tester, 'Breakfast', 'Hotel');
-    expect(expenseTile('Dinner'), findsNothing);
+    expect(recordTile('Jo repaid you'), findsOne);
+    expect(recordTile('Dinner'), findsNothing);
   });
 }
