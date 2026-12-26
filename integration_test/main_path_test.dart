@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:sumshare/screens/expense_tile.dart';
+import 'package:sumshare/screens/form_page.dart';
 import 'package:sumshare/storage/sqlite_storage.dart';
 
 import '../test/screens/expense_actions.dart';
@@ -13,6 +14,21 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   Finder expenseTile(String title) => find.widgetWithText(ExpenseTile, title);
+
+  // pumpAndSettle stops when nothing moves, even if the database is still busy.
+  Future<void> waitUntilSaved(WidgetTester tester) async {
+    final savingForm = find.byWidgetPredicate(
+      (widget) => widget is FormPage && widget.isSaving,
+    );
+    final waiting = Stopwatch()..start();
+    while (savingForm.evaluate().isNotEmpty) {
+      if (waiting.elapsed > const Duration(seconds: 10)) {
+        fail('The form was still saving after 10 seconds');
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+  }
 
   Future<void> openTab(WidgetTester tester, String name) async {
     final tab = find.widgetWithText(Tab, name);
@@ -53,13 +69,18 @@ void main() {
       await type(tester, field, text);
     }
     await tap(tester, 'Create');
+    await waitUntilSaved(tester);
     await addExpense(tester, 'Hotel', '9');
+    await waitUntilSaved(tester);
     await openTab(tester, 'Records');
     await tapOn(tester, expenseTile('Hotel'));
     await enter(tester, paidField('You'), '90');
     await tap(tester, 'Save');
+    await waitUntilSaved(tester);
     await addExpense(tester, 'Breakfast', '10');
+    await waitUntilSaved(tester);
     await addExpense(tester, 'Dinner', '20');
+    await waitUntilSaved(tester);
 
     expectAbove(tester, 'Dinner', 'Breakfast');
 
@@ -79,6 +100,7 @@ void main() {
     await tapOn(tester, expenseTile('Dinner'));
     await tap(tester, 'Delete expense');
     await tap(tester, 'Delete');
+    await waitUntilSaved(tester);
     await storage.close();
     storage = await SqliteStorage.open(databasePath);
     addTearDown(storage.close);
