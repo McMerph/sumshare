@@ -2,17 +2,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../currencies/find_currency.dart';
 import '../domain/group.dart';
+import '../domain/suggested_repayments.dart';
 import '../l10n/app_localizations.dart';
 import 'amount_format.dart';
 import 'amount_tile.dart';
 import 'keyboard_list.dart';
 import 'participant_dot.dart';
+import 'settle_up.dart';
 import 'shown_name.dart';
 
 class BalancesView extends StatelessWidget {
-  const BalancesView({super.key, required this.group});
+  const BalancesView({
+    super.key,
+    required this.group,
+    required this.onRecordRepayment,
+  });
 
   final Group group;
+  final ValueChanged<SuggestedRepayment?> onRecordRepayment;
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +70,8 @@ class BalancesView extends StatelessWidget {
               balanceByParticipantId[participant.id]!,
             ),
           ),
+        if (group.participants.isNotEmpty)
+          SettleUp(group: group, amounts: amounts, onRecord: onRecordRepayment),
         const Divider(indent: 16, endIndent: 16),
         ListTile(
           title: Text(

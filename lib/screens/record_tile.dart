@@ -2,17 +2,17 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../domain/expense.dart';
+import '../domain/group_record.dart';
 import '../domain/group.dart';
 import '../l10n/app_localizations.dart';
 import 'amount_format.dart';
 import 'amount_tile.dart';
 import 'shown_name.dart';
 
-class ExpenseTile extends StatelessWidget {
-  const ExpenseTile({
+class RecordTile extends StatelessWidget {
+  const RecordTile({
     super.key,
-    required this.expense,
+    required this.record,
     required this.group,
     required this.amounts,
     required this.isOpen,
@@ -23,7 +23,7 @@ class ExpenseTile extends StatelessWidget {
     required this.canStartDrag,
   });
 
-  final Expense expense;
+  final GroupRecord record;
   final Group group;
   final AmountFormat amounts;
   final bool isOpen;
@@ -34,7 +34,7 @@ class ExpenseTile extends StatelessWidget {
   final ValueChanged<int> onMove;
   final ValueGetter<bool> canStartDrag;
 
-  String _payers(AppLocalizations texts) {
+  String _payers(Expense expense, AppLocalizations texts) {
     final payerIds = [
       for (final contribution in expense.contributions) contribution.payerId,
     ];
@@ -50,37 +50,60 @@ class ExpenseTile extends StatelessWidget {
         : texts.onePaid(names);
   }
 
+  String _senderAndRecipient(Repayment repayment, AppLocalizations texts) {
+    final from = group.participantWithId(repayment.fromId).name;
+    final to = group.participantWithId(repayment.toId).name;
+    if (repayment.fromId == group.youId) return texts.youRepaidOne(to);
+    if (repayment.toId == group.youId) return texts.oneRepaidYou(from);
+    return texts.oneRepaidOne(from, to);
+  }
+
   @override
-  Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {
-      const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () {
-        if (indexInDay > 0) onMove(indexInDay - 1);
-      },
-      const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () {
-        if (indexInDay < countInDay - 1) onMove(indexInDay + 1);
-      },
-    },
-    child: AmountTile(
-      title: Text(expense.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _payers(AppLocalizations.of(context)),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (expense.note.isNotEmpty) Text(expense.note),
-        ],
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final (title, detail, amount) = switch (record) {
+      final Expense expense => (
+        Text(expense.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        _payers(expense, texts),
+        expense.total,
       ),
-      amount: amounts.format(expense.total),
-      handle: countInDay > 1
-          ? _DragHandle(indexInDay: indexInDay, canStartDrag: canStartDrag)
-          : null,
-      isSelected: isOpen,
-      onTap: onTap,
-    ),
-  );
+      final Repayment repayment => (
+        Text(
+          _senderAndRecipient(repayment, texts),
+          maxLines: 6,
+          overflow: TextOverflow.ellipsis,
+        ),
+        texts.repayment,
+        repayment.amount,
+      ),
+    };
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () {
+          if (indexInDay > 0) onMove(indexInDay - 1);
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () {
+          if (indexInDay < countInDay - 1) onMove(indexInDay + 1);
+        },
+      },
+      child: AmountTile(
+        title: title,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis),
+            if (record.note.isNotEmpty) Text(record.note),
+          ],
+        ),
+        amount: amounts.format(amount),
+        handle: countInDay > 1
+            ? _DragHandle(indexInDay: indexInDay, canStartDrag: canStartDrag)
+            : null,
+        isSelected: isOpen,
+        onTap: onTap,
+      ),
+    );
+  }
 }
 
 class _DragHandle extends StatelessWidget {

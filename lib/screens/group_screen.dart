@@ -1,16 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/group_record.dart';
+import '../domain/suggested_repayments.dart';
 import '../l10n/app_localizations.dart';
 import 'balances_view.dart';
 import 'closes_with_escape.dart';
 import 'expense_screen.dart';
 import 'page_bar.dart';
 import 'records_view.dart';
+import 'repayment_screen.dart';
 import 'saved_data.dart';
 import 'show_message.dart';
 import 'theme.dart';
-
-typedef _OpenForm = ({int? expenseId});
 
 class GroupScreen extends StatefulWidget {
   const GroupScreen({
@@ -33,7 +34,8 @@ class _GroupScreenState extends State<GroupScreen>
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final _tabs = TabController(length: 2, vsync: this);
-  _OpenForm? _form;
+  Widget? _form;
+  int? _openRecordId;
 
   @override
   void dispose() {
@@ -51,34 +53,57 @@ class _GroupScreenState extends State<GroupScreen>
     return mounted && !forms.canPop();
   }
 
-  Future<void> _addExpense() => _openForm((expenseId: null));
+  Future<void> _addExpense() => _openForm(
+    ExpenseScreen(savedData: widget.savedData, groupId: widget.groupId),
+  );
 
-  Future<void> _openExpense(int expenseId) async {
-    if (_form?.expenseId == expenseId) return;
-    if (await _closeForm()) await _openForm((expenseId: expenseId));
-  }
+  Future<void> _recordRepayment(SuggestedRepayment? suggestion) => _openForm(
+    RepaymentScreen(
+      savedData: widget.savedData,
+      groupId: widget.groupId,
+      suggestion: suggestion,
+    ),
+  );
 
-  Future<void> _openForm(_OpenForm form) async {
-    _messengerKey.currentState!.hideCurrentSnackBar();
-    setState(() => _form = form);
-    await _navigatorKey.currentState!.push(
-      MaterialPageRoute<void>(
-        builder: (context) => ExpenseScreen(
-          savedData: widget.savedData,
-          groupId: widget.groupId,
-          expenseId: form.expenseId,
-        ),
+  Future<void> _openRecord(GroupRecord record) async {
+    if (_openRecordId == record.id) return;
+    if (!await _closeForm()) return;
+    await _openForm(switch (record) {
+      Expense() => ExpenseScreen(
+        savedData: widget.savedData,
+        groupId: widget.groupId,
+        expenseId: record.id,
       ),
-    );
-    if (mounted && _form == form) setState(() => _form = null);
+      Repayment() => RepaymentScreen(
+        savedData: widget.savedData,
+        groupId: widget.groupId,
+        repaymentId: record.id,
+      ),
+    }, recordId: record.id);
   }
 
-  Future<void> _moveExpense(int expenseId, int toIndex) async {
+  Future<void> _openForm(Widget form, {int? recordId}) async {
+    _messengerKey.currentState!.hideCurrentSnackBar();
+    setState(() {
+      _form = form;
+      _openRecordId = recordId;
+    });
+    await _navigatorKey.currentState!.push(
+      MaterialPageRoute<void>(builder: (context) => form),
+    );
+    if (!mounted || _form != form) return;
+    setState(() {
+      _form = null;
+      _openRecordId = null;
+    });
+  }
+
+  Future<void> _moveRecord(int recordId, int toIndex) async {
     final texts = AppLocalizations.of(context);
     try {
-      await widget.savedData.moveExpense(
+      await widget.savedData.moveRecord(
         widget.groupId,
-        expenseId,
+        recordId,
         toIndex: toIndex,
       );
     } on Exception {
@@ -98,8 +123,9 @@ class _GroupScreenState extends State<GroupScreen>
           tabs: _tabs,
           onLeave: _leave,
           onAddExpense: _addExpense,
-          onOpenExpense: _openExpense,
-          onMoveExpense: _moveExpense,
+          onOpenRecord: _openRecord,
+          onRecordRepayment: _recordRepayment,
+          onMoveRecord: _moveRecord,
         ),
       ),
     );
@@ -139,9 +165,9 @@ class _GroupScreenState extends State<GroupScreen>
                       Expanded(
                         child: RecordsView(
                           group: group,
-                          openExpenseId: _form?.expenseId,
-                          onOpen: _openExpense,
-                          onMove: _moveExpense,
+                          openRecordId: _openRecordId,
+                          onOpen: _openRecord,
+                          onMove: _moveRecord,
                         ),
                       ),
                       if (group.participants.isNotEmpty)
@@ -180,8 +206,9 @@ class _GroupHome extends StatelessWidget {
     required this.tabs,
     required this.onLeave,
     required this.onAddExpense,
-    required this.onOpenExpense,
-    required this.onMoveExpense,
+    required this.onOpenRecord,
+    required this.onRecordRepayment,
+    required this.onMoveRecord,
   });
 
   final SavedData savedData;
@@ -189,8 +216,9 @@ class _GroupHome extends StatelessWidget {
   final TabController tabs;
   final VoidCallback onLeave;
   final VoidCallback onAddExpense;
-  final ValueChanged<int> onOpenExpense;
-  final void Function(int expenseId, int toIndex) onMoveExpense;
+  final ValueChanged<GroupRecord> onOpenRecord;
+  final ValueChanged<SuggestedRepayment?> onRecordRepayment;
+  final void Function(int recordId, int toIndex) onMoveRecord;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -198,7 +226,10 @@ class _GroupHome extends StatelessWidget {
     builder: (context, _) {
       final texts = AppLocalizations.of(context);
       final group = savedData.groupWithId(groupId);
-      final balances = BalancesView(group: group);
+      final balances = BalancesView(
+        group: group,
+        onRecordRepayment: onRecordRepayment,
+      );
       if (_isWide(context)) {
         return Scaffold(
           body: SafeArea(
@@ -236,8 +267,8 @@ class _GroupHome extends StatelessWidget {
                     balances,
                     RecordsView(
                       group: group,
-                      onOpen: onOpenExpense,
-                      onMove: onMoveExpense,
+                      onOpen: onOpenRecord,
+                      onMove: onMoveRecord,
                     ),
                   ],
                 ),

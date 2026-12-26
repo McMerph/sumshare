@@ -2,25 +2,26 @@ import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/group.dart';
+import '../domain/group_record.dart';
 import '../l10n/app_localizations.dart';
 import 'amount_format.dart';
 import 'day_drag.dart';
-import 'expense_tile.dart';
+import 'record_tile.dart';
 import 'shown_date.dart';
 
 class RecordsView extends StatefulWidget {
   const RecordsView({
     super.key,
     required this.group,
-    this.openExpenseId,
+    this.openRecordId,
     required this.onOpen,
     required this.onMove,
   });
 
   final Group group;
-  final int? openExpenseId;
-  final ValueChanged<int> onOpen;
-  final void Function(int expenseId, int toIndex) onMove;
+  final int? openRecordId;
+  final ValueChanged<GroupRecord> onOpen;
+  final void Function(int recordId, int toIndex) onMove;
 
   @override
   State<RecordsView> createState() => _RecordsViewState();
@@ -29,7 +30,7 @@ class RecordsView extends StatefulWidget {
 class _RecordsViewState extends State<RecordsView> {
   final _controller = DayDragController();
   // Global keys keep the focus on a tile while it moves in the list.
-  final _tileKeyByExpenseId = <int, GlobalKey>{};
+  final _tileKeyByRecordId = <int, GlobalKey>{};
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -46,10 +47,10 @@ class _RecordsViewState extends State<RecordsView> {
     super.dispose();
   }
 
-  void _moveWithKeyboard(int expenseId, int toIndex) {
-    widget.onMove(expenseId, toIndex);
+  void _moveWithKeyboard(int recordId, int toIndex) {
+    widget.onMove(recordId, toIndex);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final tile = _tileKeyByExpenseId[expenseId]!.currentContext;
+      final tile = _tileKeyByRecordId[recordId]!.currentContext;
       if (tile == null) return;
       for (final alignmentPolicy in [
         ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
@@ -66,7 +67,10 @@ class _RecordsViewState extends State<RecordsView> {
     final group = widget.group;
     final amounts = AmountFormat(group.currency);
     final secondaryColor = Theme.of(context).colorScheme.onSurfaceVariant;
-    if (group.expenses.isEmpty) {
+    final recordsByDate = group.recordsNewestFirst.groupListsBy(
+      (record) => record.date,
+    );
+    if (recordsByDate.isEmpty) {
       return SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Text(
@@ -75,17 +79,14 @@ class _RecordsViewState extends State<RecordsView> {
         ),
       );
     }
-    final expensesByDate = group.expensesNewestFirst.groupListsBy(
-      (expense) => expense.date,
-    );
-    // Without its own group, Tab would jump to expenses that are scrolled out of
+    // Without its own group, Tab would jump to records that are scrolled out of
     // view.
     return FocusTraversalGroup(
       child: CustomScrollView(
         controller: _controller,
         slivers: [
-          for (final MapEntry(key: date, value: expenses)
-              in expensesByDate.entries) ...[
+          for (final MapEntry(key: date, value: records)
+              in recordsByDate.entries) ...[
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
               sliver: SliverToBoxAdapter(
@@ -103,28 +104,28 @@ class _RecordsViewState extends State<RecordsView> {
               sliver: Builder(
                 key: ValueKey(date),
                 builder: (dayContext) => SliverReorderableList(
-                  itemCount: expenses.length,
+                  itemCount: records.length,
                   itemBuilder: (context, index) {
-                    final expense = expenses[index];
-                    return ExpenseTile(
-                      key: _tileKeyByExpenseId.putIfAbsent(
-                        expense.id,
+                    final record = records[index];
+                    return RecordTile(
+                      key: _tileKeyByRecordId.putIfAbsent(
+                        record.id,
                         GlobalKey.new,
                       ),
-                      expense: expense,
+                      record: record,
                       group: group,
                       amounts: amounts,
-                      isOpen: expense.id == widget.openExpenseId,
-                      onTap: () => widget.onOpen(expense.id),
+                      isOpen: record.id == widget.openRecordId,
+                      onTap: () => widget.onOpen(record),
                       indexInDay: index,
-                      countInDay: expenses.length,
+                      countInDay: records.length,
                       onMove: (toIndex) =>
-                          _moveWithKeyboard(expense.id, toIndex),
+                          _moveWithKeyboard(record.id, toIndex),
                       canStartDrag: () => _controller.draggedDay == null,
                     );
                   },
                   onReorderItem: (index, toIndex) =>
-                      widget.onMove(expenses[index].id, toIndex),
+                      widget.onMove(records[index].id, toIndex),
                   proxyDecorator: (child, _, _) => DraggedTile(
                     controller: _controller,
                     dayContext: dayContext,

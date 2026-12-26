@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/screens/balances_view.dart';
@@ -5,6 +6,7 @@ import 'package:sumshare/screens/records_view.dart';
 
 import 'expense_actions.dart';
 import 'memory_storage.dart';
+import 'repayment_actions.dart';
 import 'screen_actions.dart';
 
 const windowSizes = {
@@ -116,6 +118,43 @@ void main() {
           await tester.enterText(find.byType(TextField).first, '999999999999');
           await tester.enterText(titleField(), 'Taxi');
           await tap(tester, 'Save');
+
+          final recordSuggestion = find.widgetWithText(FilledButton, 'Record');
+          await tester.scrollUntilVisible(
+            recordSuggestion,
+            100,
+            scrollable: find
+                .descendant(
+                  of: find.byType(BalancesView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tapOn(tester, recordSuggestion);
+
+          expect(find.text('Save').hitTestable(), findsOne);
+          expect(find.byType(CloseButton).hitTestable(), findsOne);
+
+          await tester.enterText(repaymentAmount(), '999999999999.99');
+          await tester.pumpAndSettle();
+          await tapOn(tester, participantField('From'));
+
+          expect(find.text('$longName 2').hitTestable(), findsWidgets);
+
+          await press(tester, LogicalKeyboardKey.escape);
+          await tapOn(tester, find.byTooltip('Switch From and To'));
+          await tester.enterText(noteField(), 'Cash');
+          await tap(tester, 'Save');
+
+          expect(find.text('Change amount').hitTestable(), findsOne);
+
+          final recordAnyway = find.textContaining('999,999,999,999.99').last;
+
+          expect(recordAnyway.hitTestable(), findsOne);
+
+          await tapOn(tester, recordAnyway);
+
+          expect(find.text('Add expense').hitTestable(), findsOne);
 
           if (size.width < 600) await tap(tester, 'Records');
 

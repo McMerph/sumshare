@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'repayment.dart';
+typedef SuggestedRepayment = ({int fromId, int toId, int amount});
 
 List<SuggestedRepayment> suggestRepayments(
   Map<int, int> balanceByParticipantId,

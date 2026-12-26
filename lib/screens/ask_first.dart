@@ -21,7 +21,7 @@ Future<bool> askFirst(
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(yes),
+          child: Text(yes, maxLines: 3, overflow: TextOverflow.ellipsis),
         ),
       ],
     ),

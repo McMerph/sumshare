@@ -116,8 +116,8 @@
       "title": { "type": "String" }
     }
   },
-  "deleteExpenseExplanation": "{amount} will no longer count in anyone’s balance. This can’t be undone.",
-  "@deleteExpenseExplanation": {
+  "deleteExplanation": "{amount} will no longer count in anyone’s balance. This can’t be undone.",
+  "@deleteExplanation": {
     "placeholders": {
       "amount": { "type": "String" }
     }
@@ -128,6 +128,117 @@
   "expenseNotDeleted": "The expense wasn’t deleted. Try again.",
   "discardExpense": "Discard this expense?",
   "discardChanges": "Discard your changes?",
+  "newRepayment": "New repayment",
+  "editRepayment": "Edit repayment",
+  "repaymentFrom": "From",
+  "repaymentTo": "To",
+  "changeDirection": "Switch From and To",
+  "repaymentSaved": "Repayment saved",
+  "repaymentNotSaved": "The repayment wasn’t saved. Try again.",
+  "deleteRepayment": "Delete repayment",
+  "deleteRepaymentQuestion": "Delete this repayment?",
+  "repaymentDeleted": "Repayment deleted",
+  "repaymentNotDeleted": "The repayment wasn’t deleted. Try again.",
+  "discardRepayment": "Discard this repayment?",
+  "youOweOnly": "You owe only {limit}",
+  "@youOweOnly": {
+    "placeholders": {
+      "limit": { "type": "String" }
+    }
+  },
+  "oneOwesOnly": "{name} owes only {limit}",
+  "@oneOwesOnly": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "limit": { "type": "String" }
+    }
+  },
+  "youOweNothing": "You don’t owe anything",
+  "oneOwesNothing": "{name} doesn’t owe anything",
+  "@oneOwesNothing": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "restPaidInAdvanceByYou": "The other {extra} is paid in advance. The group will owe it to you.",
+  "@restPaidInAdvanceByYou": {
+    "placeholders": {
+      "extra": { "type": "String" }
+    }
+  },
+  "restPaidInAdvanceByOne": "The other {extra} is paid in advance. The group will owe it to {name}.",
+  "@restPaidInAdvanceByOne": {
+    "placeholders": {
+      "extra": { "type": "String" },
+      "name": { "type": "String" }
+    }
+  },
+  "allPaidInAdvanceByYou": "The whole {extra} is paid in advance. The group will owe it to you.",
+  "@allPaidInAdvanceByYou": {
+    "placeholders": {
+      "extra": { "type": "String" }
+    }
+  },
+  "allPaidInAdvanceByOne": "The whole {extra} is paid in advance. The group will owe it to {name}.",
+  "@allPaidInAdvanceByOne": {
+    "placeholders": {
+      "extra": { "type": "String" },
+      "name": { "type": "String" }
+    }
+  },
+  "youAreOwedOnly": "You are owed only {limit}",
+  "@youAreOwedOnly": {
+    "placeholders": {
+      "limit": { "type": "String" }
+    }
+  },
+  "oneIsOwedOnly": "{name} is owed only {limit}",
+  "@oneIsOwedOnly": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "limit": { "type": "String" }
+    }
+  },
+  "youAreOwedNothing": "You aren’t owed anything",
+  "oneIsOwedNothing": "{name} isn’t owed anything",
+  "@oneIsOwedNothing": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "restIsTooMuchForYou": "The other {extra} is too much. You will owe it to the group.",
+  "@restIsTooMuchForYou": {
+    "placeholders": {
+      "extra": { "type": "String" }
+    }
+  },
+  "restIsTooMuchForOne": "The other {extra} is too much. {name} will owe it to the group.",
+  "@restIsTooMuchForOne": {
+    "placeholders": {
+      "extra": { "type": "String" },
+      "name": { "type": "String" }
+    }
+  },
+  "allIsTooMuchForYou": "The whole {extra} is too much. You will owe it to the group.",
+  "@allIsTooMuchForYou": {
+    "placeholders": {
+      "extra": { "type": "String" }
+    }
+  },
+  "allIsTooMuchForOne": "The whole {extra} is too much. {name} will owe it to the group.",
+  "@allIsTooMuchForOne": {
+    "placeholders": {
+      "extra": { "type": "String" },
+      "name": { "type": "String" }
+    }
+  },
+  "changeAmount": "Change amount",
+  "recordAmount": "Record {amount}",
+  "@recordAmount": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
   "changeOrder": "Drag to change the order, or press {key}+↑ or {key}+↓",
   "@changeOrder": {
     "placeholders": {
@@ -151,6 +262,32 @@
   },
   "youAreSettledUp": "You are settled up",
   "settled": "Settled",
+  "toSettleUp": "To settle up",
+  "onePaysOne": "{from} pays {to} {amount}",
+  "@onePaysOne": {
+    "placeholders": {
+      "from": { "type": "String" },
+      "to": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  },
+  "youPayOne": "You pay {to} {amount}",
+  "@youPayOne": {
+    "placeholders": {
+      "to": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  },
+  "onePaysYou": "{from} pays you {amount}",
+  "@onePaysYou": {
+    "placeholders": {
+      "from": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  },
+  "record": "Record",
+  "recordRepayment": "Record repayment",
+  "nobodyOwes": "Nobody owes anything.",
   "youPaid": "You paid",
   "onePaid": "{name} paid",
   "@onePaid": {
@@ -162,6 +299,26 @@
   "@severalPaid": {
     "placeholders": {
       "names": { "type": "String" }
+    }
+  },
+  "repayment": "Repayment",
+  "oneRepaidOne": "{from} repaid {to}",
+  "@oneRepaidOne": {
+    "placeholders": {
+      "from": { "type": "String" },
+      "to": { "type": "String" }
+    }
+  },
+  "youRepaidOne": "You repaid {to}",
+  "@youRepaidOne": {
+    "placeholders": {
+      "to": { "type": "String" }
+    }
+  },
+  "oneRepaidYou": "{from} repaid you",
+  "@oneRepaidYou": {
+    "placeholders": {
+      "from": { "type": "String" }
     }
   },
   "youInSentence": "you",

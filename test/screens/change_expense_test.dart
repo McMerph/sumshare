@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/domain/calendar_date.dart';
-import 'package:sumshare/domain/expense.dart';
+import 'package:sumshare/domain/group_record.dart';
 import 'package:sumshare/domain/group.dart';
 import 'package:sumshare/screens/records_view.dart';
 
@@ -33,11 +33,6 @@ extension on Group {
     sharedByIds: sharedByIds,
   );
 }
-
-Finder expenseTile(String title) => find.descendant(
-  of: find.byType(RecordsView),
-  matching: find.widgetWithText(ListTile, title),
-);
 
 void main() {
   late MemoryStorage storage;
@@ -81,7 +76,7 @@ void main() {
 
       expectBalances({'You': r'+$6.00', 'Sam': r'−$3.00', 'Jo': r'−$3.00'});
 
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
 
       expect(find.text('Edit expense'), findsOne);
 
@@ -105,7 +100,7 @@ void main() {
           sharedByIds: {1, 2},
         ),
       );
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
 
       expect(total('90.50'), findsOne);
       expect(typed(tester, paidField('You')), '');
@@ -130,7 +125,7 @@ void main() {
           sharedByIds: {1, 2, 3},
         ),
       );
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
 
       expect(typed(tester, paidField('You')), '60');
       expect(typed(tester, paidField('Sam')), '30');
@@ -144,7 +139,7 @@ void main() {
         tester,
         friends().spend('Breakfast', 1000).spend('Lunch', 1000),
       );
-      await tapOn(tester, expenseTile('Breakfast'));
+      await tapOn(tester, recordTile('Breakfast'));
       await enter(tester, titleField(), 'Brunch');
       await enter(tester, noteField(), 'By the harbour');
       await tapOn(tester, find.widgetWithText(TextButton, 'Today'));
@@ -171,7 +166,7 @@ void main() {
 
     testOnChristmas('says when it was not saved', (tester) async {
       await openGroup(tester, friends().spend('Hotel', 900));
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await enter(tester, paidField('You'), '90');
       storage.isBroken = true;
       await tap(tester, 'Save');
@@ -197,7 +192,7 @@ void main() {
         ),
         size: phone,
       );
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
 
       expect(tester.testTextInput.isVisible, isFalse);
 
@@ -223,7 +218,7 @@ void main() {
 
     testOnChristmas('again after it was hidden', (tester) async {
       await openGroup(tester, friends().spend('Hotel', 900), size: phone);
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await tapOn(tester, total('9.00'));
       tester.testTextInput.hide();
 
@@ -238,7 +233,7 @@ void main() {
   group('the keyboard is hidden', () {
     Future<void> startTyping(WidgetTester tester, Size size) async {
       await openGroup(tester, friends().spend('Hotel', 900), size: size);
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await tester.tap(paidField('You'));
       await tester.pumpAndSettle();
 
@@ -279,7 +274,7 @@ void main() {
 
     testOnChristmas('is hidden by tapping beside the form', (tester) async {
       await openGroup(tester, friends().spend('Hotel', 900), size: tablet);
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await tester.tap(paidField('You'));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(1350, 500));
@@ -292,7 +287,7 @@ void main() {
       tester,
     ) async {
       await openGroup(tester, friends().spend('Hotel', 900), size: tablet);
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await tester.tap(paidField('You'));
       await tester.pumpAndSettle();
       await tester.drag(find.text('Paid by'), const Offset(0, 60));
@@ -305,7 +300,7 @@ void main() {
       tester,
     ) async {
       await openGroup(tester, friends().spend('Hotel ' * 20, 900), size: phone);
-      await tapOn(tester, expenseTile(('Hotel ' * 20).trim()));
+      await tapOn(tester, recordTile(('Hotel ' * 20).trim()));
       await tester.tap(titleField());
       await tester.pumpAndSettle();
       await tester.drag(titleField(), const Offset(-100, 0));
@@ -329,7 +324,7 @@ void main() {
   group('closing an expense', () {
     testOnChristmas('does not ask if nothing changed', (tester) async {
       await openGroup(tester, friends().spend('Hotel', 9050));
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await tapOn(tester, find.byType(CloseButton));
 
       expect(find.text('Discard your changes?'), findsNothing);
@@ -338,7 +333,7 @@ void main() {
 
     testOnChristmas('asks before losing a change', (tester) async {
       await openGroup(tester, friends().spend('Hotel', 9000));
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await enter(tester, titleField(), 'Hostel');
       await tapOn(tester, find.byType(CloseButton));
 
@@ -363,12 +358,12 @@ void main() {
         friends().spend('Hotel', 9000).spend('Fuel', 3000),
       );
       bool isMarked(String title) =>
-          tester.widget<ListTile>(expenseTile(title)).selected;
-      await tapOn(tester, expenseTile('Hotel'));
+          tester.widget<ListTile>(recordTile(title)).selected;
+      await tapOn(tester, recordTile('Hotel'));
 
       expect((isMarked('Hotel'), isMarked('Fuel')), (true, false));
 
-      await tapOn(tester, expenseTile('Fuel'));
+      await tapOn(tester, recordTile('Fuel'));
 
       expect(typed(tester, titleField()), 'Fuel');
       expect((isMarked('Hotel'), isMarked('Fuel')), (false, true));
@@ -384,9 +379,9 @@ void main() {
         tester,
         friends().spend('Hotel', 9000).spend('Fuel', 3000),
       );
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await enter(tester, titleField(), 'Hostel');
-      await tapOn(tester, expenseTile('Fuel'));
+      await tapOn(tester, recordTile('Fuel'));
 
       expect(find.text('Discard your changes?'), findsOne);
 
@@ -397,9 +392,9 @@ void main() {
 
     testOnChristmas('keeps the form if it is the same one', (tester) async {
       await openGroup(tester, friends().spend('Hotel', 9000));
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await enter(tester, titleField(), 'Hostel');
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
 
       expect(find.text('Discard your changes?'), findsNothing);
       expect(typed(tester, titleField()), 'Hostel');
@@ -408,7 +403,7 @@ void main() {
 
   group('deleting an expense', () {
     Future<void> askToDelete(WidgetTester tester, String title) async {
-      await tapOn(tester, expenseTile(title));
+      await tapOn(tester, recordTile(title));
       await tap(tester, 'Delete expense');
     }
 
@@ -433,14 +428,14 @@ void main() {
 
       expect(find.text('Expense deleted'), findsOne);
       expect(find.text('Edit expense'), findsNothing);
-      expect(expenseTile('Hotel'), findsNothing);
+      expect(recordTile('Hotel'), findsNothing);
       expectBalances({'You': r'+$20.00', 'Sam': r'−$10.00', 'Jo': r'−$10.00'});
       expect(storage.groups.single.expenses.single.title, 'Fuel');
     });
 
     testOnChristmas('changes nothing when cancelled', (tester) async {
       await openGroup(tester, friends().spend('Hotel', 9000));
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await enter(tester, noteField(), 'Two nights');
       await tap(tester, 'Delete expense');
       await tap(tester, 'Cancel');
@@ -453,7 +448,7 @@ void main() {
       tester,
     ) async {
       await openGroup(tester, friends().spend('Hotel', 9000));
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await enter(tester, titleField(), 'Hostel');
       await enter(tester, paidField('You'), '5');
       await tap(tester, 'Delete expense');
@@ -478,7 +473,7 @@ void main() {
         findsOne,
       );
       expect(find.text('Expense deleted'), findsNothing);
-      expect(expenseTile('Hotel'), findsOne);
+      expect(recordTile('Hotel'), findsOne);
     });
 
     testOnChristmas('still works if the device turns dark meanwhile', (
@@ -509,7 +504,7 @@ void main() {
 
   group('the order within a day', () {
     Finder handle(String title) => find.descendant(
-      of: expenseTile(title),
+      of: recordTile(title),
       matching: find.byIcon(Icons.drag_indicator),
     );
 
@@ -546,10 +541,11 @@ void main() {
     }
 
     double top(WidgetTester tester, String title) =>
-        tester.getTopLeft(expenseTile(title)).dy;
+        tester.getTopLeft(recordTile(title)).dy;
 
     List<String> savedOrder() => [
-      for (final expense in storage.groups.single.expensesNewestFirst)
+      for (final expense
+          in storage.groups.single.recordsNewestFirst.whereType<Expense>())
         expense.title,
     ];
 
@@ -645,7 +641,7 @@ void main() {
 
       final list = tester.getRect(find.byType(RecordsView));
       expect(
-        tester.getRect(expenseTile('New 1')).bottom,
+        tester.getRect(recordTile('New 1')).bottom,
         inInclusiveRange(list.top, list.bottom),
       );
       expect(find.text('Old 25'), findsNothing);
@@ -711,7 +707,7 @@ void main() {
     ) async {
       final saving = Completer<void>();
       await openGroup(tester, threeDays());
-      await tapOn(tester, expenseTile('Hotel'));
+      await tapOn(tester, recordTile('Hotel'));
       await enter(tester, titleField(), 'Hostel');
       storage.saveDelay = saving.future;
       await tester.tap(find.text('Save'));
@@ -721,7 +717,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(savedOrder(), contains('Hostel'));
-      expect(expenseTile('Hostel'), findsOne);
+      expect(recordTile('Hostel'), findsOne);
     });
 
     testOnChristmas('keeps two moves made in quick succession', (tester) async {
@@ -732,7 +728,7 @@ void main() {
       final saving = Completer<void>();
       await openGroup(tester, group);
       storage.saveDelay = saving.future;
-      await tabTo(tester, expenseTile('Dinner'));
+      await tabTo(tester, recordTile('Dinner'));
       await pressWithAlt(tester, LogicalKeyboardKey.arrowDown);
       await pressWithAlt(tester, LogicalKeyboardKey.arrowDown);
       saving.complete();
@@ -761,7 +757,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(expenseTile('Old 1').hitTestable(), findsOne);
+      expect(recordTile('Old 1').hitTestable(), findsOne);
     });
 
     for (final (day, second) in [
@@ -797,17 +793,17 @@ void main() {
         tester,
       ) async {
         await openGroup(tester, longDay(), size: size);
-        await tabTo(tester, expenseTile('New 30'));
+        await tabTo(tester, recordTile('New 30'));
         await press(tester, LogicalKeyboardKey.tab);
 
-        expect(hasFocus(tester, expenseTile('New 29')), isTrue);
+        expect(hasFocus(tester, recordTile('New 29')), isTrue);
       });
 
       testOnChristmas('does not trap the Tab key in a scrolled list, $size', (
         tester,
       ) async {
         await openGroup(tester, longDay(), size: size);
-        await tabTo(tester, expenseTile('New 30'));
+        await tabTo(tester, recordTile('New 30'));
         for (var pages = 0; pages < 3; pages++) {
           await press(tester, LogicalKeyboardKey.pageDown);
         }
@@ -822,13 +818,13 @@ void main() {
       tester,
     ) async {
       await openGroup(tester, longDay());
-      await tabTo(tester, expenseTile('New 30'));
+      await tabTo(tester, recordTile('New 30'));
       for (var presses = 0; presses < 29; presses++) {
         await pressWithAlt(tester, LogicalKeyboardKey.arrowDown);
       }
 
       expect(savedOrder()[29], 'New 30');
-      expect(expenseTile('New 30').hitTestable(), findsOne);
+      expect(recordTile('New 30').hitTestable(), findsOne);
 
       await press(tester, LogicalKeyboardKey.space);
 
@@ -837,7 +833,7 @@ void main() {
 
     testOnChristmas('changes with the keyboard', (tester) async {
       await openGroup(tester, threeDays());
-      await tabTo(tester, expenseTile('Dinner'));
+      await tabTo(tester, recordTile('Dinner'));
       await press(tester, LogicalKeyboardKey.arrowDown);
       await pressWithAlt(tester, LogicalKeyboardKey.arrowUp);
 
@@ -860,7 +856,7 @@ void main() {
     testOnChristmas('changes with a screen reader', (tester) async {
       final semantics = tester.ensureSemantics();
       await openGroup(tester, threeDays());
-      final breakfast = tester.getSemantics(expenseTile('Breakfast'));
+      final breakfast = tester.getSemantics(recordTile('Breakfast'));
 
       expect(
         breakfast,

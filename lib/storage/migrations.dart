@@ -84,4 +84,25 @@ final migrations = SqliteMigrations()
         ) STRICT, WITHOUT ROWID
       ''');
     }),
+  )
+  ..add(
+    SqliteMigration(4, (transaction) async {
+      await transaction.execute('''
+        CREATE TABLE repayments (
+          group_id INTEGER NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+          id INTEGER NOT NULL,
+          from_id INTEGER NOT NULL,
+          to_id INTEGER NOT NULL,
+          amount INTEGER NOT NULL,
+          date TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          note TEXT NOT NULL,
+          PRIMARY KEY (group_id, id),
+          FOREIGN KEY (group_id, from_id)
+            REFERENCES participants (group_id, id),
+          FOREIGN KEY (group_id, to_id)
+            REFERENCES participants (group_id, id)
+        ) STRICT, WITHOUT ROWID
+      ''');
+    }),
   );

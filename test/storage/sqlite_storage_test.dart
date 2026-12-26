@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqlite_async/sqlite_async.dart';
 import 'package:sumshare/domain/calendar_date.dart';
-import 'package:sumshare/domain/expense.dart';
+import 'package:sumshare/domain/group_record.dart';
 import 'package:sumshare/domain/group.dart';
 import 'package:sumshare/storage/migrations.dart';
 import 'package:sumshare/storage/sqlite_storage.dart';
@@ -184,14 +184,11 @@ void main() {
 
     test('keep their order within a day after a restart', () async {
       final group = spend(spend(friends(1), 'Breakfast', 900), 'Lunch', 900);
-      await storage.saveGroup(group.moveExpense(1, toIndex: 0));
+      await storage.saveGroup(group.moveRecord(1, toIndex: 0));
 
       final saved = (await loadAfterRestart()).single;
 
-      expect(saved.expensesNewestFirst.map((expense) => expense.title), [
-        'Breakfast',
-        'Lunch',
-      ]);
+      expect(saved.recordsNewestFirst.map((record) => record.id), [1, 2]);
     });
 
     test('keep their shares and the next leftover turn', () async {
@@ -240,6 +237,84 @@ void main() {
         samId: 500,
         joId: 500,
       });
+    });
+  });
+
+  group('repayments', () {
+    const alexId = 1, samId = 2, joId = 3;
+    final friday = CalendarDate(2026, 12, 25);
+
+    Group roadTrip(int id) => Group.create(id: id, name: 'Road trip')
+        .addParticipant('Alex')
+        .addParticipant('Sam')
+        .addParticipant('Jo')
+        .addExpense(
+          title: 'Hotel',
+          date: friday,
+          contributions: const [Contribution(payerId: alexId, amount: 9000)],
+          sharedByIds: {alexId, samId, joId},
+        );
+
+    test('survive a restart with everything about them', () async {
+      await storage.saveGroup(
+        roadTrip(1).addRepayment(
+          fromId: joId,
+          toId: alexId,
+          amount: 2500,
+          date: CalendarDate(2026, 2, 3),
+          note: 'Cash at the airport',
+        ),
+      );
+
+      final group = (await loadAfterRestart()).single;
+      final repayment = group.repayments.single;
+
+      expect(repayment.id, 2);
+      expect(repayment.fromId, joId);
+      expect(repayment.toId, alexId);
+      expect(repayment.amount, 2500);
+      expect(repayment.date, CalendarDate(2026, 2, 3));
+      expect(repayment.note, 'Cash at the airport');
+      expect(group.balanceByParticipantId, {
+        alexId: 3500,
+        samId: -3000,
+        joId: -500,
+      });
+    });
+
+    test('keep their place among the expenses of a day', () async {
+      final group = roadTrip(1)
+          .addRepayment(fromId: joId, toId: alexId, amount: 1000, date: friday)
+          .addRepayment(fromId: samId, toId: alexId, amount: 500, date: friday)
+          .moveRecord(1, toIndex: 1);
+      await storage.saveGroup(group);
+
+      final saved = (await loadAfterRestart()).single;
+
+      expect(saved.recordsNewestFirst.map((record) => record.id), [3, 1, 2]);
+    });
+
+    test('belong to their own group and are gone once deleted', () async {
+      Group withRepayment(int groupId, int amount) => roadTrip(
+        groupId,
+      ).addRepayment(fromId: joId, toId: alexId, amount: amount, date: friday);
+      await storage.saveGroup(withRepayment(1, 1000));
+      await storage.saveGroup(withRepayment(2, 2000));
+      await storage.saveGroup(withRepayment(3, 3000));
+      await storage.saveGroup(withRepayment(3, 3000).deleteRepayment(2));
+
+      final groups = await loadAfterRestart();
+
+      expect(
+        groups.map(
+          (group) => group.repayments.map((repayment) => repayment.amount),
+        ),
+        [
+          <int>[],
+          [2000],
+          [1000],
+        ],
+      );
     });
   });
 
@@ -311,6 +386,37 @@ void main() {
     expect(group.you!.name, 'Sam');
     expect(group.expenses, isEmpty);
     expect(await updated.loadLanguage(), 'en');
+  });
+
+  test('a database without repayments keeps its expenses', () async {
+    final file = path.join(folder.path, 'third_version.db');
+    final database = SqliteDatabase(path: file);
+    final thirdVersion = SqliteMigrations();
+    migrations.migrations.take(3).forEach(thirdVersion.add);
+    await thirdVersion.migrate(database);
+    await database.execute(
+      "INSERT INTO groups (id, name, currency_code, decimal_places) VALUES (1, 'Road trip', 'USD', 2)",
+    );
+    await database.execute(
+      "INSERT INTO participants (group_id, id, name) VALUES (1, 1, 'Alex'), (1, 2, 'Sam')",
+    );
+    await database.execute(
+      "INSERT INTO expenses VALUES (1, 1, 'Hotel', '2026-12-25', 1, 'Two nights', 1, 1)",
+    );
+    await database.execute('INSERT INTO contributions VALUES (1, 1, 1, 9000)');
+    await database.execute(
+      'INSERT INTO shares VALUES (1, 1, 1, 4500), (1, 1, 2, 4500)',
+    );
+    await database.close();
+
+    final updated = await SqliteStorage.open(file);
+    addTearDown(updated.close);
+    final group = (await updated.loadGroups()).single;
+
+    expect(group.expenses.single.title, 'Hotel');
+    expect(group.expenses.single.note, 'Two nights');
+    expect(group.balanceByParticipantId, {1: 4500, 2: -4500});
+    expect(group.repayments, isEmpty);
   });
 
   test(
