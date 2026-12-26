@@ -1,0 +1,17 @@
+# Local planning and agent notes
+.scratch/
+.superpowers/
+docs/superpowers/
+
+# Flutter and IDE output
+.dart_tool/
+.flutter-plugins-dependencies
+/build/
+/coverage/
+/tmp/
+/lib/l10n/app_localizations*.dart
+.idea/
+*.iml
+.DS_Store
+# Widget Preview related
+.widget_preview/

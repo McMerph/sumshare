@@ -1,0 +1,273 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/app_localizations.dart';
+import 'balances_view.dart';
+import 'closes_with_escape.dart';
+import 'expense_screen.dart';
+import 'page_bar.dart';
+import 'records_view.dart';
+import 'saved_data.dart';
+import 'show_message.dart';
+import 'theme.dart';
+
+typedef _OpenForm = ({int? expenseId});
+
+class GroupScreen extends StatefulWidget {
+  const GroupScreen({
+    super.key,
+    required this.savedData,
+    required this.groupId,
+  });
+
+  final SavedData savedData;
+  final int groupId;
+
+  @override
+  State<GroupScreen> createState() => _GroupScreenState();
+}
+
+class _GroupScreenState extends State<GroupScreen>
+    with SingleTickerProviderStateMixin {
+  // Without this key, everything typed in an open form would be lost when the
+  // layout changes between narrow and wide, such as when a phone is turned.
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  late final _tabs = TabController(length: 2, vsync: this);
+  _OpenForm? _form;
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _leave() async {
+    if (await _closeForm() && mounted) Navigator.of(context).pop();
+  }
+
+  Future<bool> _closeForm() async {
+    final forms = _navigatorKey.currentState!;
+    await forms.maybePop();
+    return mounted && !forms.canPop();
+  }
+
+  Future<void> _addExpense() => _openForm((expenseId: null));
+
+  Future<void> _openExpense(int expenseId) async {
+    if (_form?.expenseId == expenseId) return;
+    if (await _closeForm()) await _openForm((expenseId: expenseId));
+  }
+
+  Future<void> _openForm(_OpenForm form) async {
+    _messengerKey.currentState!.hideCurrentSnackBar();
+    setState(() => _form = form);
+    await _navigatorKey.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (context) => ExpenseScreen(
+          savedData: widget.savedData,
+          groupId: widget.groupId,
+          expenseId: form.expenseId,
+        ),
+      ),
+    );
+    if (mounted && _form == form) setState(() => _form = null);
+  }
+
+  Future<void> _moveExpense(int expenseId, int toIndex) async {
+    final texts = AppLocalizations.of(context);
+    try {
+      await widget.savedData.moveExpense(
+        widget.groupId,
+        expenseId,
+        toIndex: toIndex,
+      );
+    } on Exception {
+      if (!mounted) return;
+      showMessage(_messengerKey.currentState!, texts.orderNotSaved);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final navigator = Navigator(
+      key: _navigatorKey,
+      onGenerateRoute: (_) => MaterialPageRoute<void>(
+        builder: (context) => _GroupHome(
+          savedData: widget.savedData,
+          groupId: widget.groupId,
+          tabs: _tabs,
+          onLeave: _leave,
+          onAddExpense: _addExpense,
+          onOpenExpense: _openExpense,
+          onMoveExpense: _moveExpense,
+        ),
+      ),
+    );
+    return ScaffoldMessenger(
+      key: _messengerKey,
+      child: NavigatorPopHandler<Object?>(
+        onPopWithResult: (_) => _navigatorKey.currentState!.maybePop(),
+        child: ClosesWithEscape(
+          child: _isWide(context) ? _besideRecords(navigator) : navigator,
+        ),
+      ),
+    );
+  }
+
+  Widget _besideRecords(Widget child) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FocusTraversalGroup(
+        child: Material(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          child: SafeArea(
+            minimum: paddingWithoutStatusBar,
+            right: false,
+            child: SizedBox(
+              width: (MediaQuery.sizeOf(context).width * .4).clamp(200, 300),
+              child: ListenableBuilder(
+                listenable: widget.savedData,
+                builder: (context, _) {
+                  final group = widget.savedData.groupWithId(widget.groupId);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      PageBar(
+                        title: group.name,
+                        leading: BackButton(onPressed: _leave),
+                      ),
+                      Expanded(
+                        child: RecordsView(
+                          group: group,
+                          openExpenseId: _form?.expenseId,
+                          onOpen: _openExpense,
+                          onMove: _moveExpense,
+                        ),
+                      ),
+                      if (group.participants.isNotEmpty)
+                        _AddExpenseButton(
+                          onPressed: _form == null ? _addExpense : null,
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+      const VerticalDivider(width: 1),
+      Expanded(
+        child: MediaQuery.removePadding(
+          context: context,
+          removeLeft: true,
+          // Without its own container, the page here would hide the records
+          // from screen readers.
+          child: Semantics(container: true, child: child),
+        ),
+      ),
+    ],
+  );
+}
+
+bool _isWide(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= wideWindowWidth;
+
+class _GroupHome extends StatelessWidget {
+  const _GroupHome({
+    required this.savedData,
+    required this.groupId,
+    required this.tabs,
+    required this.onLeave,
+    required this.onAddExpense,
+    required this.onOpenExpense,
+    required this.onMoveExpense,
+  });
+
+  final SavedData savedData;
+  final int groupId;
+  final TabController tabs;
+  final VoidCallback onLeave;
+  final VoidCallback onAddExpense;
+  final ValueChanged<int> onOpenExpense;
+  final void Function(int expenseId, int toIndex) onMoveExpense;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: savedData,
+    builder: (context, _) {
+      final texts = AppLocalizations.of(context);
+      final group = savedData.groupWithId(groupId);
+      final balances = BalancesView(group: group);
+      if (_isWide(context)) {
+        return Scaffold(
+          body: SafeArea(
+            minimum: paddingWithoutStatusBar,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: contentWidth),
+                child: balances,
+              ),
+            ),
+          ),
+        );
+      }
+      return Scaffold(
+        body: SafeArea(
+          minimum: paddingWithoutStatusBar,
+          child: Column(
+            children: [
+              PageBar(
+                title: group.name,
+                leading: BackButton(onPressed: onLeave),
+              ),
+              TabBar(
+                controller: tabs,
+                tabs: [
+                  Tab(text: texts.balances),
+                  Tab(text: texts.records),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: tabs,
+                  children: [
+                    balances,
+                    RecordsView(
+                      group: group,
+                      onOpen: onOpenExpense,
+                      onMove: onMoveExpense,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: group.participants.isEmpty
+            ? null
+            : SafeArea(
+                top: false,
+                child: _AddExpenseButton(onPressed: onAddExpense),
+              ),
+      );
+    },
+  );
+}
+
+class _AddExpenseButton extends StatelessWidget {
+  const _AddExpenseButton({required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+      child: Text(AppLocalizations.of(context).addExpense),
+    ),
+  );
+}

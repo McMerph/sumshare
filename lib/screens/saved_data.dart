@@ -1,0 +1,85 @@
+import 'package:flutter/foundation.dart';
+
+import '../domain/group.dart';
+import '../storage/storage.dart';
+
+enum LoadingState { loading, loaded, failed, updateNeeded }
+
+class SavedData extends ChangeNotifier {
+  SavedData(this._openStorage);
+
+  final Future<Storage> Function() _openStorage;
+  Storage? _storage;
+  Future<void> _lastSave = Future.value();
+
+  LoadingState state = LoadingState.loading;
+
+  List<Group> groups = const [];
+  String? language;
+
+  int get nextGroupId => groups.isEmpty ? 1 : groups.first.id + 1;
+
+  Group groupWithId(int id) => groups.firstWhere((group) => group.id == id);
+
+  String? get lastYouName => groups
+      .map((group) => group.you?.name)
+      .firstWhere((name) => name != null, orElse: () => null);
+
+  Future<void> load() async {
+    state = LoadingState.loading;
+    notifyListeners();
+    try {
+      final storage = _storage ??= await _openStorage();
+      language = await storage.loadLanguage();
+      groups = await storage.loadGroups();
+      state = LoadingState.loaded;
+    } on SavedByNewerVersionException {
+      state = LoadingState.updateNeeded;
+    } on Exception {
+      state = LoadingState.failed;
+    }
+    notifyListeners();
+  }
+
+  Future<void> saveGroup(Group group) => _afterOtherSaves(() async {
+    await _storage!.saveGroup(group);
+    _show(group);
+  });
+
+  Future<void> moveExpense(
+    int groupId,
+    int expenseId, {
+    required int toIndex,
+  }) => _afterOtherSaves(() async {
+    final before = groupWithId(groupId);
+    final moved = before.moveExpense(expenseId, toIndex: toIndex);
+    _show(moved);
+    try {
+      await _storage!.saveGroup(moved);
+    } on Exception {
+      _show(before);
+      rethrow;
+    }
+  });
+
+  Future<void> _afterOtherSaves(Future<void> Function() save) {
+    final saving = _lastSave.then((_) => save());
+    _lastSave = saving.then((_) {}, onError: (_) {});
+    return saving;
+  }
+
+  void _show(Group group) {
+    final isNew = groups.every((saved) => saved.id != group.id);
+    groups = List.unmodifiable([
+      if (isNew) group,
+      for (final saved in groups) saved.id == group.id ? group : saved,
+    ]);
+    notifyListeners();
+  }
+
+  Future<void> chooseLanguage(String? language) async {
+    await _storage!.saveLanguage(language);
+    this.language = language;
+    notifyListeners();
+  }
+}

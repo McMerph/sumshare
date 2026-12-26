@@ -1,0 +1,1130 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sumshare/domain/calendar_date.dart';
+import 'package:sumshare/domain/expense.dart';
+import 'package:sumshare/domain/group.dart';
+import 'package:sumshare/domain/refusal.dart';
+
+const alexId = 1, samId = 2, joId = 3, kimId = 4;
+const everyoneIds = {alexId, samId, joId};
+final friday = CalendarDate(2026, 12, 25);
+final thursday = CalendarDate(2026, 12, 24);
+
+Group friends() => Group.create(
+  id: 1,
+  name: 'Road trip',
+).addParticipant('Alex').addParticipant('Sam').addParticipant('Jo');
+
+Matcher isRefused(RefusalReason reason) => throwsA(
+  isA<ChangeRefusedException>().having(
+    (exception) => exception.reason,
+    'reason',
+    reason,
+  ),
+);
+
+extension on Group {
+  Iterable<String> get titlesNewestFirst =>
+      expensesNewestFirst.map((expense) => expense.title);
+
+  Group spend(
+    String title,
+    Map<int, int> paid, [
+    Set<int> sharedByIds = everyoneIds,
+  ]) => addExpense(
+    title: title,
+    date: friday,
+    contributions: [
+      for (final MapEntry(:key, :value) in paid.entries)
+        Contribution(payerId: key, amount: value),
+    ],
+    sharedByIds: sharedByIds,
+  );
+}
+
+Group roadTrip() =>
+    friends().spend('Hotel', {alexId: 9000}).spend('Fuel', {samId: 3000});
+
+Group fourMeals() => friends()
+    .spend('Breakfast', {alexId: 1000})
+    .spend('Lunch', {alexId: 1000})
+    .spend('Coffee', {alexId: 501}, {alexId, samId})
+    .spend('Dinner', {alexId: 1000});
+
+Group fourFriends() => friends()
+    .addParticipant('Kim')
+    .spend('Taxi', {alexId: 3500}, {joId})
+    .spend('Coffee', {alexId: 500}, {kimId})
+    .spend('Lunch', {samId: 2000}, {kimId});
+
+void main() {
+  group('a new group', () {
+    test('keeps its details and has nobody marked as "you"', () {
+      final group = Group.create(
+        id: 7,
+        name: ' Road trip ',
+        currency: (code: 'JPY', decimalPlaces: 0),
+      );
+
+      expect(group.id, 7);
+      expect(group.name, 'Road trip');
+      expect(group.currency, (code: 'JPY', decimalPlaces: 0));
+      expect(group.youId, isNull);
+    });
+
+    test('can have no currency, which uses two decimal places', () {
+      final group = Group.create(id: 1, name: 'Card game');
+
+      expect(group.currency, (code: null, decimalPlaces: 2));
+    });
+
+    test('needs a name', () {
+      expect(
+        () => Group.create(id: 1, name: '  '),
+        isRefused(RefusalReason.nameEmpty),
+      );
+    });
+
+    test('keeps its details when something else changes', () {
+      final group = Group.create(
+        id: 7,
+        name: 'Road trip',
+        currency: (code: 'JPY', decimalPlaces: 0),
+      ).addParticipant('Alex').chooseYou(alexId).addParticipant('Sam');
+
+      expect(group.id, 7);
+      expect(group.name, 'Road trip');
+      expect(group.currency, (code: 'JPY', decimalPlaces: 0));
+      expect(group.youId, alexId);
+    });
+  });
+
+  test('"you" is someone in the group', () {
+    expect(friends().chooseYou(samId).youId, samId);
+    expect(
+      () => friends().chooseYou(9),
+      isRefused(RefusalReason.unknownParticipant),
+    );
+  });
+
+  group('participants', () {
+    test('need a unique name, ignoring case and surrounding spaces', () {
+      expect(
+        () => friends().addParticipant(' jo '),
+        isRefused(RefusalReason.nameTaken),
+      );
+      expect(
+        () => friends().addParticipant('  '),
+        isRefused(RefusalReason.nameEmpty),
+      );
+      expect(
+        friends()
+            .addParticipant(' Jo B. ')
+            .participants
+            .map((participant) => participant.name),
+        ['Alex', 'Sam', 'Jo', 'Jo B.'],
+      );
+    });
+
+    test('can be renamed, including changing only the case', () {
+      final group = friends().renameParticipant(joId, 'JO');
+
+      expect(group.participants.last.name, 'JO');
+      expect(
+        () => group.renameParticipant(joId, 'sam'),
+        isRefused(RefusalReason.nameTaken),
+      );
+    });
+  });
+
+  group('expenses', () {
+    test(r'Alex pays $90 and Sam $30, so Sam owes $10 and Jo owes $40', () {
+      expect(roadTrip().balanceByParticipantId, {
+        alexId: 5000,
+        samId: -1000,
+        joId: -4000,
+      });
+    });
+
+    test(r'Jo still owes $10 after paying $60 for dinner with Alex', () {
+      final group = roadTrip().spend('Dinner', {joId: 6000}, {alexId, joId});
+
+      expect(group.balanceByParticipantId, {
+        alexId: 2000,
+        samId: -1000,
+        joId: -1000,
+      });
+    });
+
+    test(r'a summary shows that Jo paid $60 and has $70 in shares', () {
+      final group = roadTrip().spend('Dinner', {joId: 6000}, {alexId, joId});
+
+      final summary = group.summaryOf(joId);
+
+      expect(summary.paid, 6000);
+      expect(summary.share, 7000);
+      expect(summary.balance, -1000);
+    });
+
+    test(
+      r'Alex pays $30 for dinner with Sam, so Sam owes $15 and Jo nothing',
+      () {
+        final group = friends().spend(
+          'Dinner',
+          {alexId: 3000},
+          {alexId, samId},
+        );
+
+        expect(group.balanceByParticipantId, {
+          alexId: 1500,
+          samId: -1500,
+          joId: 0,
+        });
+      },
+    );
+
+    test(r'Alex pays $60 and Sam $30 of one bill, so Jo owes $30', () {
+      final group = friends().addExpense(
+        title: 'Hotel',
+        date: friday,
+        contributions: const [
+          Contribution(payerId: alexId, amount: 6000),
+          Contribution(payerId: samId, amount: 3000),
+        ],
+        sharedByIds: everyoneIds,
+      );
+
+      expect(group.expenses.single.total, 9000);
+      expect(group.balanceByParticipantId, {
+        alexId: 3000,
+        samId: 0,
+        joId: -3000,
+      });
+    });
+
+    test(r'Alex pays $20 for Sam only, so Sam owes $20', () {
+      final group = friends().spend('Lunch', {alexId: 2000}, {samId});
+
+      expect(group.balanceByParticipantId, {
+        alexId: 2000,
+        samId: -2000,
+        joId: 0,
+      });
+    });
+
+    test(
+      'people take turns paying a leftover, skipping anyone not sharing',
+      () {
+        expect(
+          fourMeals().expenses.map((expense) => expense.shareByParticipantId),
+          [
+            {alexId: 334, samId: 333, joId: 333},
+            {alexId: 333, samId: 334, joId: 333},
+            {alexId: 251, samId: 250},
+            {alexId: 333, samId: 334, joId: 333},
+          ],
+        );
+      },
+    );
+
+    test('an exact split does not change who is next for a leftover', () {
+      final group = friends().spend('Hotel', {alexId: 9000}).spend(
+        'Breakfast',
+        {alexId: 1000},
+      );
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 334,
+        samId: 333,
+        joId: 333,
+      });
+    });
+
+    test('someone who joins later waits their turn for a leftover', () {
+      final group = friends()
+          .spend('Lunch', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .addParticipant('Kim')
+          .spend('Dinner', {alexId: 1001}, {alexId, samId, joId, kimId});
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 251,
+        samId: 250,
+        joId: 250,
+        kimId: 250,
+      });
+    });
+
+    test('keep their date and note', () {
+      final group = friends().addExpense(
+        title: 'Dinner',
+        date: thursday,
+        note: ' Pizza by the harbour ',
+        contributions: const [Contribution(payerId: alexId, amount: 3000)],
+        sharedByIds: everyoneIds,
+      );
+
+      expect(group.expenses.single.date, thursday);
+      expect(group.expenses.single.note, 'Pizza by the harbour');
+    });
+
+    test('are listed by date, and the one added last comes first in a day', () {
+      Group spendOn(Group group, CalendarDate date, String title) =>
+          group.addExpense(
+            title: title,
+            date: date,
+            contributions: const [Contribution(payerId: alexId, amount: 900)],
+            sharedByIds: everyoneIds,
+          );
+      var group = spendOn(friends(), friday, 'Breakfast');
+      group = spendOn(group, thursday, 'Hotel');
+      group = spendOn(group, friday, 'Lunch');
+      group = spendOn(group, CalendarDate(2027, 1, 2), 'Flight');
+      group = spendOn(group, thursday, 'Fuel');
+
+      expect(group.titlesNewestFirst, [
+        'Flight',
+        'Lunch',
+        'Breakfast',
+        'Fuel',
+        'Hotel',
+      ]);
+    });
+
+    test('show how a new one would be split before it is added', () {
+      final group = friends().spend('Breakfast', {alexId: 1000});
+
+      final uneven = group.splitOfExpense(
+        total: 1001,
+        sharedByIds: {samId, joId},
+      );
+      final even = group.splitOfExpense(
+        total: 1000,
+        sharedByIds: {samId, joId},
+      );
+
+      expect(uneven.shareByParticipantId, {samId: 501, joId: 500});
+      expect(uneven.takesLeftoverIds, {samId});
+      expect(even.shareByParticipantId, {samId: 500, joId: 500});
+      expect(even.takesLeftoverIds, isEmpty);
+    });
+
+    test('need a title', () {
+      expect(
+        () => friends().spend('  ', {alexId: 1000}),
+        isRefused(RefusalReason.titleEmpty),
+      );
+    });
+
+    test('need someone to share, someone to pay, and a positive amount', () {
+      expect(
+        () => friends().spend('Lunch', {alexId: 1000}, {}),
+        isRefused(RefusalReason.nobodyShares),
+      );
+      expect(
+        () => friends().spend('Lunch', {}),
+        isRefused(RefusalReason.nobodyPaid),
+      );
+      expect(
+        () => friends().spend('Lunch', {alexId: 0}),
+        isRefused(RefusalReason.amountNotPositive),
+      );
+      expect(
+        () => friends().spend('Lunch', {alexId: -1}),
+        isRefused(RefusalReason.amountNotPositive),
+      );
+    });
+
+    test('list each payer once', () {
+      expect(
+        () => friends().addExpense(
+          title: 'Hotel',
+          date: friday,
+          contributions: const [
+            Contribution(payerId: alexId, amount: 2000),
+            Contribution(payerId: alexId, amount: 1000),
+          ],
+          sharedByIds: everyoneIds,
+        ),
+        isRefused(RefusalReason.payerRepeated),
+      );
+    });
+
+    test('only involve people in the group', () {
+      expect(
+        () => friends().spend('Lunch', {9: 1000}),
+        isRefused(RefusalReason.unknownParticipant),
+      );
+      expect(
+        () => friends().spend('Lunch', {alexId: 1000}, {alexId, 9}),
+        isRefused(RefusalReason.unknownParticipant),
+      );
+    });
+  });
+
+  group('changing an expense', () {
+    Group threeMeals() => friends()
+        .spend('Breakfast', {alexId: 1000})
+        .spend('Lunch', {alexId: 1000})
+        .spend('Dinner', {alexId: 1000});
+
+    test('deleting one leaves the other splits unchanged', () {
+      final group = fourMeals().deleteExpense(1);
+
+      expect(group.expenses.map((expense) => expense.shareByParticipantId), [
+        {alexId: 333, samId: 334, joId: 333},
+        {alexId: 251, samId: 250},
+        {alexId: 333, samId: 334, joId: 333},
+      ]);
+      expect(group.balanceByParticipantId, {
+        alexId: 1584,
+        samId: -918,
+        joId: -666,
+      });
+    });
+
+    test('deleting the latest one gives the leftover turn back', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 1000})
+          .deleteExpense(1)
+          .spend('Breakfast', {alexId: 1000});
+
+      expect(group.expenses.single.shareByParticipantId, {
+        alexId: 334,
+        samId: 333,
+        joId: 333,
+      });
+    });
+
+    test('deleting the latest two in any order gives both turns back', () {
+      final lunchFirst = threeMeals().deleteExpense(2).deleteExpense(3);
+      final dinnerFirst = threeMeals().deleteExpense(3).deleteExpense(2);
+
+      for (final group in [lunchFirst, dinnerFirst]) {
+        expect(
+          group
+              .spend('Snack', {alexId: 1000})
+              .expenses
+              .last
+              .shareByParticipantId,
+          {alexId: 333, samId: 334, joId: 333},
+        );
+      }
+    });
+
+    test('deleting an older one does not change who is next', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .deleteExpense(1)
+          .spend('Dinner', {alexId: 1000});
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 333,
+        samId: 333,
+        joId: 334,
+      });
+    });
+
+    test('a new payer, title, date, or note keeps the saved shares', () {
+      final group = threeMeals().editExpense(
+        2,
+        title: 'Late lunch',
+        date: thursday,
+        note: 'cash',
+        contributions: const [Contribution(payerId: joId, amount: 1000)],
+        sharedByIds: everyoneIds,
+      );
+      final lunch = group.expenses[1];
+
+      expect(lunch.title, 'Late lunch');
+      expect(lunch.date, thursday);
+      expect(lunch.note, 'cash');
+      expect(lunch.shareByParticipantId, {alexId: 333, samId: 334, joId: 333});
+      expect(group.balanceByParticipantId, {
+        alexId: 1000,
+        samId: -1000,
+        joId: 0,
+      });
+    });
+
+    test('a new date puts it at the top of that day', () {
+      Group withBreakfastOn(CalendarDate date) => threeMeals().editExpense(
+        1,
+        title: 'Breakfast',
+        date: date,
+        note: '',
+        contributions: const [Contribution(payerId: alexId, amount: 1000)],
+        sharedByIds: everyoneIds,
+      );
+      final movedAwayAndBack = withBreakfastOn(thursday).editExpense(
+        1,
+        title: 'Breakfast',
+        date: friday,
+        note: '',
+        contributions: const [Contribution(payerId: alexId, amount: 1000)],
+        sharedByIds: everyoneIds,
+      );
+
+      expect(withBreakfastOn(friday).titlesNewestFirst, [
+        'Dinner',
+        'Lunch',
+        'Breakfast',
+      ]);
+      expect(movedAwayAndBack.titlesNewestFirst, [
+        'Breakfast',
+        'Dinner',
+        'Lunch',
+      ]);
+    });
+
+    test('moving one within its day changes only the order in the list', () {
+      final group = fourMeals();
+      final lunchOnTop = group.moveExpense(2, toIndex: 0);
+      final dinnerLast = group.moveExpense(4, toIndex: 3);
+
+      expect(group.titlesNewestFirst, [
+        'Dinner',
+        'Coffee',
+        'Lunch',
+        'Breakfast',
+      ]);
+      expect(lunchOnTop.titlesNewestFirst, [
+        'Lunch',
+        'Dinner',
+        'Coffee',
+        'Breakfast',
+      ]);
+      expect(dinnerLast.titlesNewestFirst, [
+        'Coffee',
+        'Lunch',
+        'Breakfast',
+        'Dinner',
+      ]);
+      expect(lunchOnTop.balanceByParticipantId, group.balanceByParticipantId);
+    });
+
+    test('moving one leaves the other days as they were', () {
+      final group = threeMeals()
+          .addExpense(
+            title: 'Fuel',
+            date: thursday,
+            contributions: const [Contribution(payerId: alexId, amount: 900)],
+            sharedByIds: everyoneIds,
+          )
+          .addExpense(
+            title: 'Hotel',
+            date: thursday,
+            contributions: const [Contribution(payerId: alexId, amount: 900)],
+            sharedByIds: everyoneIds,
+          )
+          .moveExpense(4, toIndex: 0);
+
+      expect(group.titlesNewestFirst, [
+        'Dinner',
+        'Lunch',
+        'Breakfast',
+        'Fuel',
+        'Hotel',
+      ]);
+    });
+
+    test('moving one does not change who is next for a leftover', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .moveExpense(1, toIndex: 0)
+          .spend('Dinner', {alexId: 1000});
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 333,
+        samId: 333,
+        joId: 334,
+      });
+    });
+
+    test('a new total splits only that expense again', () {
+      Group withLunchAt(Group group, int amount) => group.editExpense(
+        2,
+        title: 'Lunch',
+        date: friday,
+        note: '',
+        contributions: [Contribution(payerId: alexId, amount: amount)],
+        sharedByIds: everyoneIds,
+      );
+      final edited = withLunchAt(threeMeals(), 1100);
+
+      expect(edited.expenses.map((expense) => expense.shareByParticipantId), [
+        {alexId: 334, samId: 333, joId: 333},
+        {alexId: 366, samId: 367, joId: 367},
+        {alexId: 333, samId: 333, joId: 334},
+      ]);
+      expect(withLunchAt(edited, 1000).expenses[1].shareByParticipantId, {
+        alexId: 333,
+        samId: 334,
+        joId: 333,
+      });
+    });
+
+    test('editing the latest one updates who is next for a leftover', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 900})
+          .editExpense(
+            1,
+            title: 'Breakfast',
+            date: friday,
+            note: '',
+            contributions: const [Contribution(payerId: alexId, amount: 1000)],
+            sharedByIds: everyoneIds,
+          )
+          .spend('Lunch', {alexId: 1000});
+
+      expect(group.expenses.map((expense) => expense.shareByParticipantId), [
+        {alexId: 334, samId: 333, joId: 333},
+        {alexId: 333, samId: 334, joId: 333},
+      ]);
+    });
+
+    test('editing an older one does not change who is next', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .editExpense(
+            1,
+            title: 'Breakfast',
+            date: friday,
+            note: '',
+            contributions: const [Contribution(payerId: alexId, amount: 900)],
+            sharedByIds: everyoneIds,
+          )
+          .spend('Dinner', {alexId: 1000});
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 333,
+        samId: 333,
+        joId: 334,
+      });
+    });
+
+    test('a new title for the latest one does not change who is next', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 1000})
+          .editExpense(
+            1,
+            title: 'Brunch',
+            date: friday,
+            note: '',
+            contributions: const [Contribution(payerId: alexId, amount: 1000)],
+            sharedByIds: everyoneIds,
+          )
+          .spend('Lunch', {alexId: 1000});
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 333,
+        samId: 334,
+        joId: 333,
+      });
+    });
+
+    test('shows how it would be split before it is saved', () {
+      final group = threeMeals();
+
+      final lunchForTwo = group.splitOfExpense(
+        editedExpenseId: 2,
+        total: 1001,
+        sharedByIds: {alexId, joId},
+      );
+      final unchangedDinner = group.splitOfExpense(
+        editedExpenseId: 3,
+        total: 1000,
+        sharedByIds: everyoneIds,
+      );
+
+      expect(lunchForTwo.shareByParticipantId, {alexId: 500, joId: 501});
+      expect(lunchForTwo.takesLeftoverIds, {joId});
+      expect(unchangedDinner.shareByParticipantId, {
+        alexId: 333,
+        samId: 333,
+        joId: 334,
+      });
+      expect(unchangedDinner.takesLeftoverIds, {joId});
+    });
+
+    test('shows who is really next, also when an older one is edited', () {
+      int nextAfterEditing(Group group, int expenseId, int total) => group
+          .splitOfExpense(
+            editedExpenseId: expenseId,
+            total: total,
+            sharedByIds: everyoneIds,
+          )
+          .nextForLeftoverId;
+      final twoMeals = friends().spend('Breakfast', {alexId: 1000}).spend(
+        'Lunch',
+        {alexId: 1000},
+      );
+      final kimJoinedLater = threeMeals().addParticipant('Kim');
+
+      expect(nextAfterEditing(twoMeals, 1, 1000), joId);
+      expect(nextAfterEditing(twoMeals, 1, 1100), joId);
+      expect(nextAfterEditing(twoMeals, 2, 1000), joId);
+      expect(nextAfterEditing(twoMeals, 2, 1100), alexId);
+      expect(nextAfterEditing(kimJoinedLater, 3, 1000), alexId);
+    });
+
+    test('changing who shares it splits only that expense again', () {
+      Group withLunchFor(Set<int> sharedByIds) => threeMeals().editExpense(
+        2,
+        title: 'Lunch',
+        date: friday,
+        note: '',
+        contributions: const [Contribution(payerId: alexId, amount: 1000)],
+        sharedByIds: sharedByIds,
+      );
+
+      expect(
+        withLunchFor({samId, joId}).expenses
+            .map((expense) => expense.shareByParticipantId),
+        [
+          {alexId: 334, samId: 333, joId: 333},
+          {samId: 500, joId: 500},
+          {alexId: 333, samId: 333, joId: 334},
+        ],
+      );
+    });
+
+    test(r'moving a $20 taxi from Sam to Jo makes Jo owe the $20', () {
+      final group = friends()
+          .spend('Taxi', {alexId: 2000}, {samId})
+          .editExpense(
+            1,
+            title: 'Taxi',
+            date: friday,
+            note: '',
+            contributions: const [Contribution(payerId: alexId, amount: 2000)],
+            sharedByIds: {joId},
+          );
+
+      expect(group.balanceByParticipantId, {
+        alexId: 2000,
+        samId: 0,
+        joId: -2000,
+      });
+    });
+
+    test('follows the same rules as adding one', () {
+      expect(
+        () => threeMeals().editExpense(
+          1,
+          title: 'Breakfast',
+          date: friday,
+          note: '',
+          contributions: const [Contribution(payerId: alexId, amount: 1000)],
+          sharedByIds: {},
+        ),
+        isRefused(RefusalReason.nobodyShares),
+      );
+      expect(
+        () => threeMeals().editExpense(
+          1,
+          title: '  ',
+          date: friday,
+          note: '',
+          contributions: const [Contribution(payerId: alexId, amount: 1000)],
+          sharedByIds: everyoneIds,
+        ),
+        isRefused(RefusalReason.titleEmpty),
+      );
+    });
+  });
+
+  group('repayments', () {
+    test(r'of $10 from Sam and $40 from Jo settle the road trip', () {
+      final group = roadTrip()
+          .addRepayment(fromId: samId, toId: alexId, amount: 1000)
+          .addRepayment(fromId: joId, toId: alexId, amount: 4000);
+
+      expect(group.balanceByParticipantId, {alexId: 0, samId: 0, joId: 0});
+      expect(group.suggestedRepayments, isEmpty);
+    });
+
+    test('stand on their own when an expense is deleted', () {
+      final group = friends()
+          .spend('Lunch', {alexId: 2000}, {samId})
+          .addRepayment(fromId: samId, toId: alexId, amount: 2000)
+          .deleteExpense(1);
+
+      expect(group.balanceByParticipantId, {
+        alexId: -2000,
+        samId: 2000,
+        joId: 0,
+      });
+    });
+
+    test('can be edited and deleted', () {
+      final group = roadTrip().addRepayment(
+        fromId: samId,
+        toId: alexId,
+        amount: 100,
+      );
+
+      expect(
+        group
+            .editRepayment(1, fromId: joId, toId: alexId, amount: 4000)
+            .balanceByParticipantId,
+        {alexId: 1000, samId: -1000, joId: 0},
+      );
+      expect(group.deleteRepayment(1).balanceByParticipantId, {
+        alexId: 5000,
+        samId: -1000,
+        joId: -4000,
+      });
+    });
+
+    test('follow the same rules when edited', () {
+      final group = roadTrip().addRepayment(
+        fromId: samId,
+        toId: alexId,
+        amount: 1000,
+      );
+
+      expect(
+        () => group.editRepayment(1, fromId: samId, toId: samId, amount: 1000),
+        isRefused(RefusalReason.repaidThemselves),
+      );
+      expect(
+        () => group.editRepayment(1, fromId: samId, toId: alexId, amount: 0),
+        isRefused(RefusalReason.amountNotPositive),
+      );
+      expect(
+        () => group.editRepayment(1, fromId: 9, toId: alexId, amount: 1000),
+        isRefused(RefusalReason.unknownParticipant),
+      );
+    });
+
+    test('need two different people and a positive amount', () {
+      expect(
+        () => roadTrip().addRepayment(fromId: samId, toId: samId, amount: 100),
+        isRefused(RefusalReason.repaidThemselves),
+      );
+      expect(
+        () => roadTrip().addRepayment(fromId: samId, toId: alexId, amount: 0),
+        isRefused(RefusalReason.amountNotPositive),
+      );
+      expect(
+        () => roadTrip().addRepayment(fromId: samId, toId: alexId, amount: -1),
+        isRefused(RefusalReason.amountNotPositive),
+      );
+      expect(
+        () => roadTrip().addRepayment(fromId: 9, toId: alexId, amount: 100),
+        isRefused(RefusalReason.unknownParticipant),
+      );
+    });
+  });
+
+  test('changing a record that does not exist is refused', () {
+    final group = roadTrip().addRepayment(
+      fromId: samId,
+      toId: alexId,
+      amount: 1000,
+    );
+    final unknown = isRefused(RefusalReason.unknownRecord);
+
+    expect(
+      () => group.editExpense(
+        9,
+        title: 'Hotel',
+        date: friday,
+        note: '',
+        contributions: const [Contribution(payerId: alexId, amount: 1000)],
+        sharedByIds: everyoneIds,
+      ),
+      unknown,
+    );
+    expect(() => group.moveExpense(9, toIndex: 0), unknown);
+    expect(() => group.deleteExpense(9), unknown);
+    expect(
+      () => group.editRepayment(9, fromId: samId, toId: alexId, amount: 1000),
+      unknown,
+    );
+    expect(() => group.deleteRepayment(9), unknown);
+  });
+
+  group('suggested repayments', () {
+    test('match the largest balances first', () {
+      expect(fourFriends().balanceByParticipantId, {
+        alexId: 4000,
+        samId: 2000,
+        joId: -3500,
+        kimId: -2500,
+      });
+      expect(fourFriends().suggestedRepayments, [
+        (fromId: joId, toId: alexId, amount: 3500),
+        (fromId: kimId, toId: samId, amount: 2000),
+        (fromId: kimId, toId: alexId, amount: 500),
+      ]);
+    });
+
+    Group chainOfDebts() => friends()
+        .spend('Taxi', {alexId: 3000}, {samId})
+        .spend('Tickets', {samId: 5000}, {joId});
+
+    test('simplify debts that pass through someone else', () {
+      final group = chainOfDebts();
+
+      expect(group.balanceByParticipantId, {
+        alexId: 3000,
+        samId: 2000,
+        joId: -5000,
+      });
+      expect(group.suggestedRepayments, [
+        (fromId: joId, toId: alexId, amount: 3000),
+        (fromId: joId, toId: samId, amount: 2000),
+      ]);
+    });
+
+    test('can be ignored by repaying a different amount', () {
+      Group joSendsAlex(int amount) => chainOfDebts().addRepayment(
+        fromId: joId,
+        toId: alexId,
+        amount: amount,
+      );
+
+      expect(joSendsAlex(1000).balanceByParticipantId, {
+        alexId: 2000,
+        samId: 2000,
+        joId: -4000,
+      });
+      expect(joSendsAlex(3500).balanceByParticipantId, {
+        alexId: -500,
+        samId: 2000,
+        joId: -1500,
+      });
+    });
+
+    test('disappear once people have repaid everything in their own way', () {
+      final first = fourFriends().addRepayment(
+        fromId: joId,
+        toId: samId,
+        amount: 1000,
+      );
+      final second = first.addRepayment(
+        fromId: joId,
+        toId: alexId,
+        amount: 2500,
+      );
+      final third = second.addRepayment(
+        fromId: kimId,
+        toId: alexId,
+        amount: 1500,
+      );
+      final last = third.addRepayment(fromId: kimId, toId: samId, amount: 1000);
+
+      expect(
+        [
+          first,
+          second,
+          third,
+          last,
+        ].map((group) => group.balanceByParticipantId),
+        [
+          {alexId: 4000, samId: 1000, joId: -2500, kimId: -2500},
+          {alexId: 1500, samId: 1000, joId: 0, kimId: -2500},
+          {alexId: 0, samId: 1000, joId: 0, kimId: -1000},
+          {alexId: 0, samId: 0, joId: 0, kimId: 0},
+        ],
+      );
+      expect(last.suggestedRepayments, isEmpty);
+    });
+
+    test('break ties between people who are owed by who joined first', () {
+      final group = friends()
+          .spend('Taxi', {samId: 2000}, {joId})
+          .spend('Lunch', {alexId: 2000}, {joId});
+
+      expect(group.suggestedRepayments, [
+        (fromId: joId, toId: alexId, amount: 2000),
+        (fromId: joId, toId: samId, amount: 2000),
+      ]);
+    });
+
+    test('break ties between people who owe by who joined first', () {
+      final group = fourFriends().addRepayment(
+        fromId: joId,
+        toId: samId,
+        amount: 1000,
+      );
+
+      expect(group.suggestedRepayments, [
+        (fromId: joId, toId: alexId, amount: 2500),
+        (fromId: kimId, toId: alexId, amount: 1500),
+        (fromId: kimId, toId: samId, amount: 1000),
+      ]);
+    });
+  });
+
+  group('an overpayment', () {
+    test('is more than the sender owes or the recipient is owed', () {
+      bool isOver(int fromId, int toId, int amount) => fourFriends()
+          .isOverpayment(fromId: fromId, toId: toId, amount: amount);
+
+      expect(isOver(joId, samId, 2000), isFalse);
+      expect(isOver(joId, samId, 2500), isTrue, reason: 'Sam is owed only 20');
+      expect(isOver(kimId, alexId, 3000), isTrue, reason: 'Kim owes only 25');
+      expect(isOver(alexId, samId, 1), isTrue, reason: 'Alex owes nothing');
+    });
+
+    test('can still be recorded', () {
+      final group = fourFriends().addRepayment(
+        fromId: joId,
+        toId: samId,
+        amount: 2500,
+      );
+
+      expect(group.balanceByParticipantId, {
+        alexId: 4000,
+        samId: -500,
+        joId: -1000,
+        kimId: -2500,
+      });
+    });
+
+    test('does not count the old amount of a repayment being edited', () {
+      final group = friends()
+          .spend('Lunch', {alexId: 2000}, {samId})
+          .addRepayment(fromId: samId, toId: alexId, amount: 2000);
+      bool isOver(int amount) => group.isOverpayment(
+        fromId: samId,
+        toId: alexId,
+        amount: amount,
+        editedRepaymentId: 1,
+      );
+
+      expect(isOver(2000), isFalse);
+      expect(isOver(2001), isTrue);
+    });
+  });
+
+  group('deleting a participant', () {
+    test('works for someone added by mistake', () {
+      final group = roadTrip().addParticipant('Kim').deleteParticipant(kimId);
+
+      expect(group.participants.map((participant) => participant.name), [
+        'Alex',
+        'Sam',
+        'Jo',
+      ]);
+    });
+
+    test('is refused if they paid for or share an expense', () {
+      final group = friends().spend('Lunch', {alexId: 2000}, {samId});
+      final inUse = isRefused(RefusalReason.participantInUse);
+
+      expect(() => group.deleteParticipant(alexId), inUse);
+      expect(() => group.deleteParticipant(samId), inUse);
+    });
+
+    test('is refused if they sent or received a repayment', () {
+      final group = friends().addRepayment(
+        fromId: joId,
+        toId: samId,
+        amount: 100,
+      );
+      final inUse = isRefused(RefusalReason.participantInUse);
+
+      expect(() => group.deleteParticipant(joId), inUse);
+      expect(() => group.deleteParticipant(samId), inUse);
+    });
+
+    test('passes their turn for a leftover to the next person', () {
+      final group = friends()
+          .spend('Lunch', {alexId: 1000}, {alexId, joId})
+          .spend('Coffee', {alexId: 501}, {alexId, joId})
+          .deleteParticipant(samId)
+          .spend('Dinner', {alexId: 501}, {alexId, joId});
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 250,
+        joId: 251,
+      });
+    });
+
+    test('passes the turn saved with an expense to the next person', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 501}, {alexId, joId})
+          .spend('Lunch', {alexId: 1000}, {alexId, joId})
+          .deleteParticipant(samId)
+          .editExpense(
+            2,
+            title: 'Lunch',
+            date: friday,
+            note: '',
+            contributions: const [Contribution(payerId: alexId, amount: 1001)],
+            sharedByIds: {alexId, joId},
+          );
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 500,
+        joId: 501,
+      });
+    });
+
+    test('keeps later joiners out of a turn that was already passed on', () {
+      const patId = 4;
+      final kimIsNext = friends()
+          .addParticipant('Kim')
+          .spend('Breakfast', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .spend('Coffee', {alexId: 1000});
+      final deletedBeforeDinner = kimIsNext.deleteParticipant(kimId).spend(
+        'Dinner',
+        {alexId: 1000},
+      );
+      final deletedAfterDinner = kimIsNext
+          .spend('Dinner', {alexId: 1000})
+          .deleteParticipant(kimId);
+
+      for (final group in [deletedBeforeDinner, deletedAfterDinner]) {
+        final withPat = group
+            .addParticipant('Pat')
+            .editExpense(
+              4,
+              title: 'Dinner',
+              date: friday,
+              note: '',
+              contributions: const [
+                Contribution(payerId: alexId, amount: 1001),
+              ],
+              sharedByIds: {alexId, samId, joId, patId},
+            );
+
+        expect(withPat.expenses.last.shareByParticipantId, {
+          alexId: 251,
+          samId: 250,
+          joId: 250,
+          patId: 250,
+        });
+      }
+    });
+
+    test('starts the leftover turns again once everyone is deleted', () {
+      final group = friends()
+          .spend('Breakfast', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .deleteExpense(1)
+          .deleteExpense(2)
+          .deleteParticipant(alexId)
+          .deleteParticipant(samId)
+          .deleteParticipant(joId)
+          .addParticipant('Alex')
+          .addParticipant('Sam')
+          .addParticipant('Jo')
+          .spend('Dinner', {alexId: 1000});
+
+      expect(group.expenses.single.shareByParticipantId, {
+        alexId: 334,
+        samId: 333,
+        joId: 333,
+      });
+    });
+  });
+}

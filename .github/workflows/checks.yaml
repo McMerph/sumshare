@@ -1,0 +1,106 @@
+name: Checks
+
+on: push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+jobs:
+  code:
+    name: Code and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test tool
+      - run: flutter analyze
+      - run: flutter test
+
+  app:
+    name: App on ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Android
+            runner: ubuntu-latest
+          - platform: iOS
+            runner: macos-latest
+          - platform: macOS
+            runner: macos-latest
+          - platform: Windows
+            runner: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+
+      - name: Test on macOS
+        if: matrix.platform == 'macOS'
+        run: flutter test integration_test -d macos
+
+      - name: Test on Windows
+        if: matrix.platform == 'Windows'
+        run: flutter test integration_test -d windows
+
+      - name: Start an iPhone simulator
+        if: matrix.platform == 'iOS'
+        run: |
+          id=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$id" -b
+          echo "IPHONE_ID=$id" >> "$GITHUB_ENV"
+      - name: Test on iOS
+        if: matrix.platform == 'iOS'
+        # Flutter 3.50 sometimes never connects to the app it started, so stop
+        # after 15 minutes and try once more. Remove this with Flutter 3.52:
+        # https://github.com/flutter/flutter/issues/181771
+        run: |
+          status=0
+          perl -e 'alarm 900; exec @ARGV' flutter test integration_test -d "$IPHONE_ID" || status=$?
+          stopped_by_alarm=142
+          if [ $status -eq $stopped_by_alarm ]; then
+            flutter test integration_test -d "$IPHONE_ID"
+          else
+            exit $status
+          fi
+
+      - uses: actions/setup-java@v6
+        if: matrix.platform == 'Android'
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Let the Android emulator use hardware acceleration
+        if: matrix.platform == 'Android'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build for Android
+        if: matrix.platform == 'Android'
+        run: flutter build apk --debug
+      - name: Test on Android
+        if: matrix.platform == 'Android'
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: flutter test integration_test -d emulator-5554
