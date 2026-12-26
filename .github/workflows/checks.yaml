@@ -68,7 +68,18 @@ jobs:
           echo "IPHONE_ID=$id" >> "$GITHUB_ENV"
       - name: Test on iOS
         if: matrix.platform == 'iOS'
-        run: flutter test integration_test -d "$IPHONE_ID"
+        # Flutter 3.50 sometimes never connects to the app it started, so stop
+        # after 15 minutes and try once more. Remove this with Flutter 3.52:
+        # https://github.com/flutter/flutter/issues/181771
+        run: |
+          status=0
+          perl -e 'alarm 900; exec @ARGV' flutter test integration_test -d "$IPHONE_ID" || status=$?
+          stopped_by_alarm=142
+          if [ $status -eq $stopped_by_alarm ]; then
+            flutter test integration_test -d "$IPHONE_ID"
+          else
+            exit $status
+          fi
 
       - uses: actions/setup-java@v6
         if: matrix.platform == 'Android'
