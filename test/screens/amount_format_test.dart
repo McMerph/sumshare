@@ -1,9 +1,106 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sumshare/currencies/currency_data.dart';
+import 'package:sumshare/domain/group_currency.dart';
 import 'package:sumshare/screens/amount_format.dart';
 
+const us = 'US', germany = 'DE', india = 'IN', france = 'FR';
+const egypt = 'EG', switzerland = 'CH';
+const dollar = (code: 'USD', decimalPlaces: 2);
+
+AmountFormat formatIn(
+  WidgetTester tester,
+  String region, [
+  GroupCurrency currency = dollar,
+]) {
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
+  tester.platformDispatcher.localeTestValue = Locale('en', region);
+  return AmountFormat(currency);
+}
+
 void main() {
+  testWidgets('a typed amount is read and shown with separators', (
+    tester,
+  ) async {
+    for (final (region, text, amount, shown) in [
+      (us, '0', 0, '0'),
+      (us, '.', 0, '0'),
+      (us, ',', 0, '0'),
+      (us, '0.05', 5, '0.05'),
+      (us, '0000000000012', 1200, '12'),
+      (us, '12,50', 1250, '12.50'),
+      (us, '1234', 123400, '1,234'),
+      (us, '1 234', 123400, '1,234'),
+      (us, '1,200', 120000, '1,200'),
+      (us, '1,200.50', 120050, '1,200.50'),
+      (us, '1234.5', 123450, '1,234.50'),
+      (us, '1234,5', 123450, '1,234.50'),
+      (us, '1 234,50', 123450, '1,234.50'),
+      (us, '1234567.5', 123456750, '1,234,567.50'),
+      (us, '999999999999.99', 99999999999999, '999,999,999,999.99'),
+      (switzerland, '1’234.5', 123450, "1'234.50"),
+      (germany, '12.50', 1250, '12,50'),
+      (germany, '1234,5', 123450, '1.234,50'),
+      (germany, '1234.5', 123450, '1.234,50'),
+      (india, '1234567', 123456700, '12,34,567'),
+      (france, '1234,5', 123450, '1\u202f234,50'),
+      (egypt, '١٢٣٤', 123400, '١٬٢٣٤'),
+    ]) {
+      final amounts = formatIn(tester, region);
+      final reason = '"$text" in $region';
+
+      expect(amounts.parse(text), amount, reason: reason);
+      expect(amounts.formatForField(amount), shown, reason: reason);
+    }
+  });
+
+  testWidgets('an amount that could be a mistake is not read', (tester) async {
+    final amounts = formatIn(tester, us);
+    for (final text in [
+      '1.200',
+      '12.345',
+      '-5',
+      'ten',
+      '1.200,50',
+      '12,00,0',
+      "12'50",
+      '12 50',
+      '1,234,56',
+    ]) {
+      expect(amounts.parse(text), isNull, reason: text);
+      expect(amounts.isTooLarge(text), isFalse, reason: text);
+    }
+  });
+
+  testWidgets('an amount with more than 12 whole digits is too large', (
+    tester,
+  ) async {
+    final amounts = formatIn(tester, us);
+    for (final text in ['1234567890123', '99,999,999,999,999,999,999,999']) {
+      expect(amounts.parse(text), isNull, reason: text);
+      expect(amounts.isTooLarge(text), isTrue, reason: text);
+    }
+  });
+
+  testWidgets('an amount is shown with its currency', (tester) async {
+    for (final (region, code, decimalPlaces, amount, shown) in [
+      (us, 'USD', 2, 123450, r'$1,234.50'),
+      (us, 'JPY', 0, 1575, '¥1,575'),
+      (us, 'KWD', 3, 1200, 'KWD\u00a01.200'),
+      (us, 'CHF', 2, 9000, 'Fr.\u00a090.00'),
+      (us, 'XYZ', 2, 9000, 'XYZ\u00a090.00'),
+      (us, null, 2, 9000, '90.00'),
+      (germany, 'EUR', 2, 123450, '1.234,50\u00a0€'),
+    ]) {
+      final amounts = formatIn(tester, region, (
+        code: code,
+        decimalPlaces: decimalPlaces,
+      ));
+
+      expect(amounts.format(amount), shown);
+    }
+  });
+
   void testInEveryRegion(
     String description,
     void Function(AmountFormat Function(int decimalPlaces) formatWith) check,

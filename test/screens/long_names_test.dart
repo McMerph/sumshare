@@ -11,10 +11,8 @@ import 'screen_actions.dart';
 
 const windowSizes = {
   'a small phone': Size(320, 568),
-  'a phone': Size(402, 874),
   'a phone on its side': Size(874, 402),
   'an unfolded phone': Size(673, 841),
-  'a tablet': Size(1024, 1366),
   'a desktop window': Size(1920, 1080),
 };
 

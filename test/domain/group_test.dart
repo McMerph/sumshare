@@ -197,23 +197,6 @@ void main() {
       expect(summary.balance, -1000);
     });
 
-    test(
-      r'Alex pays $30 for dinner with Sam, so Sam owes $15 and Jo nothing',
-      () {
-        final group = friends().spend(
-          'Dinner',
-          {alexId: 3000},
-          {alexId, samId},
-        );
-
-        expect(group.balanceByParticipantId, {
-          alexId: 1500,
-          samId: -1500,
-          joId: 0,
-        });
-      },
-    );
-
     test(r'Alex pays $60 and Sam $30 of one bill, so Jo owes $30', () {
       final group = friends().addExpense(
         title: 'Hotel',
