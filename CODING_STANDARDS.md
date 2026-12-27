@@ -41,6 +41,7 @@ It applies to all code we write or change, including platform code. Most of `and
 - Name a test after what should happen.
 - Order each test as arrange, act, assert (AAA). Put a blank line before the checks, and don't label the parts with comments.
 - Test what the code does, not how it does it. Tests for `lib/domain` use only the public methods of the `Group` class, so the code inside can change without breaking them.
+- Test input variations where the rule lives. On a screen, test only that the rule is connected.
 - Write expected amounts as plain numbers, such as `334`, that you worked out yourself. Don't calculate them in the test. A test that repeats the code's formula also repeats its mistakes.
 
 ## Branches and commits

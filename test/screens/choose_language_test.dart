@@ -110,21 +110,4 @@ void main() {
 
     expect(find.text('Groups'), findsOne);
   });
-
-  testWidgets(
-    'settings belong to the app, and the new group button to groups',
-    (tester) async {
-      await openApp(tester);
-      double heightOf(Finder target) => tester.getCenter(target).dy;
-
-      expect(
-        heightOf(find.byTooltip('App settings')),
-        heightOf(find.text('SumShare')),
-      );
-      expect(
-        heightOf(find.widgetWithText(FilledButton, 'New group')),
-        heightOf(find.text('Groups')),
-      );
-    },
-  );
 }

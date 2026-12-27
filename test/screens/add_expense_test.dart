@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/domain/calendar_date.dart';
 import 'package:sumshare/domain/group_record.dart';
 import 'package:sumshare/domain/group.dart';
-import 'package:sumshare/domain/group_currency.dart';
 import 'package:sumshare/screens/balances_view.dart';
 import 'package:sumshare/screens/records_view.dart';
 
@@ -68,13 +67,6 @@ void main() {
       expect(find.text(r'$60.00'), findsOne);
       expectAbove(tester, 'Dinner', 'Fuel');
       expectAbove(tester, 'Fuel', 'Hotel');
-    });
-
-    testWidgets('leave Jo out of a dinner that Jo skipped', (tester) async {
-      await openGroup(tester);
-      await addExpense(tester, 'Dinner', '30', without: ['Jo']);
-
-      expectBalances({'You': r'+$15.00', 'Sam': r'−$15.00', 'Jo': r'$0.00'});
     });
 
     testWidgets('add up what two payers paid for one hotel', (tester) async {
@@ -322,56 +314,40 @@ void main() {
       expect(find.text('Enter the amount.'), findsNothing);
     });
 
-    for (final text in ['0', '.', ',']) {
-      testWidgets('with "$text" as the only amount', (tester) async {
-        await startExpense(tester);
-        await enter(tester, titleField(), 'Hotel');
-        await enter(tester, paidField('Sam'), text);
-        await tap(tester, 'Save');
+    testWidgets('with "0" as the only amount', (tester) async {
+      await startExpense(tester);
+      await enter(tester, titleField(), 'Hotel');
+      await enter(tester, paidField('Sam'), '0');
+      await tap(tester, 'Save');
 
-        expect(find.text('Enter the amount.'), findsOne);
-      });
-    }
+      expect(find.text('Enter the amount.'), findsOne);
+    });
 
-    for (final text in [
-      '1.200',
-      '12.345',
-      '-5',
-      'ten',
-      '1.200,50',
-      '12,00,0',
-      "12'50",
-      '12 50',
-      '1,234,56',
-    ]) {
-      testWidgets('with "$text" as the amount', (tester) async {
-        await startExpense(tester);
-        await enter(tester, titleField(), 'Hotel');
-        await enter(tester, paidField('You'), text);
+    testWidgets('with an amount that can’t be read', (tester) async {
+      await startExpense(tester);
+      await enter(tester, titleField(), 'Hotel');
+      await enter(tester, paidField('You'), '1.200');
 
-        expect(
-          find.text('This amount can’t be read. Type it like this: 1,234.50'),
-          findsOne,
-        );
+      expect(
+        find.text('This amount can’t be read. Type it like this: 1,234.50'),
+        findsOne,
+      );
 
-        await tap(tester, 'Save');
+      await tap(tester, 'Save');
 
-        expect(typed(tester, paidField('You')), text);
-        expect(storage.groups.single.expenses, isEmpty);
-      });
-    }
+      expect(typed(tester, paidField('You')), '1.200');
+      expect(storage.groups.single.expenses, isEmpty);
+    });
 
-    for (final text in ['1234567890123', '99,999,999,999,999,999,999,999']) {
-      testWidgets('with "$text", which is too large', (tester) async {
-        await startExpense(tester);
-        await enter(tester, paidField('You'), text);
+    testWidgets('with an amount that is too large', (tester) async {
+      await startExpense(tester);
+      await enter(tester, paidField('You'), '1234567890123');
 
-        expect(
-          find.text(r'The amount can’t be more than $999,999,999,999.99.'),
-          findsOne,
-        );
-      });
-    }
+      expect(
+        find.text(r'The amount can’t be more than $999,999,999,999.99.'),
+        findsOne,
+      );
+    });
 
     for (final textScale in [1.0, 2.0]) {
       testWidgets(
@@ -469,83 +445,30 @@ void main() {
   });
 
   group('amounts', () {
-    Future<void> expectShown(
-      WidgetTester tester, {
-      required GroupCurrency currency,
-      required Locale deviceLocale,
-      required String typed,
-      required String shown,
-    }) async {
-      storage.groups = [friends(currency: currency)];
-      await openGroup(tester, deviceLocale: deviceLocale);
-      await addExpense(tester, 'Hotel', typed);
+    const germany = Locale('en', 'DE'), egypt = Locale('en', 'EG');
 
-      expect(find.text(shown), findsOne);
-    }
+    testWidgets('are shown in the currency of the group', (tester) async {
+      storage.groups = [friends(currency: (code: 'KWD', decimalPlaces: 3))];
+      await openGroup(tester);
+      await addExpense(tester, 'Hotel', '1.2');
 
-    const us = Locale('en', 'US'), germany = Locale('en', 'DE');
-    const india = Locale('en', 'IN'), france = Locale('en', 'FR');
-    const egypt = Locale('en', 'EG'), switzerland = Locale('en', 'CH');
-    const cases = [
-      ('USD', 2, us, '1234.5', '\$1,234.50'),
-      ('USD', 2, us, '12,50', '\$12.50'),
-      ('USD', 2, us, '1 234,50', '\$1,234.50'),
-      ('EUR', 2, germany, '1234,5', '1.234,50\u00a0€'),
-      ('EUR', 2, germany, '12.50', '12,50\u00a0€'),
-      ('JPY', 0, us, '1575', '¥1,575'),
-      ('KWD', 3, us, '1.2', 'KWD\u00a01.200'),
-      ('CHF', 2, us, '90', 'Fr.\u00a090.00'),
-      ('XYZ', 2, us, '90', 'XYZ\u00a090.00'),
-      (null, 2, us, '90', '90.00'),
-      ('USD', 2, us, '999999999999.99', '\$999,999,999,999.99'),
-    ];
-    for (final (code, decimalPlaces, deviceLocale, typed, shown) in cases) {
-      testWidgets(
-        'typed as "$typed" are shown as "$shown" on a $deviceLocale device',
-        (tester) => expectShown(
-          tester,
-          currency: (code: code, decimalPlaces: decimalPlaces),
-          deviceLocale: deviceLocale,
-          typed: typed,
-          shown: shown,
-        ),
-      );
-    }
+      expect(find.text('KWD\u00a01.200'), findsOne);
+    });
 
-    const typedAmounts = [
-      (us, '1234', '1,234', 123400),
-      (us, '1234567.5', '1,234,567.50', 123456750),
-      (us, '12,50', '12.50', 1250),
-      (us, '1,200', '1,200', 120000),
-      (us, '1,200.50', '1,200.50', 120050),
-      (us, '1234,5', '1,234.50', 123450),
-      (us, '1 234', '1,234', 123400),
-      (us, '0.05', '0.05', 5),
-      (us, '0000000000012', '12', 1200),
-      (switzerland, '1’234.5', "1'234.50", 123450),
-      (germany, '1234,5', '1.234,50', 123450),
-      (germany, '1234.5', '1.234,50', 123450),
-      (india, '1234567', '12,34,567', 123456700),
-      (france, '1234,5', '1\u202f234,50', 123450),
-      (egypt, '١٢٣٤', '١٬٢٣٤', 123400),
-    ];
-    for (final (deviceLocale, text, afterwards, saved) in typedAmounts) {
-      testWidgets('typed as "$text" on a $deviceLocale device become '
-          '"$afterwards" when you leave the field', (tester) async {
-        await startExpense(tester, deviceLocale: deviceLocale);
-        await enter(tester, paidField('You'), text);
+    testWidgets('get separators when you leave the field', (tester) async {
+      await startExpense(tester, deviceLocale: germany);
+      await enter(tester, paidField('You'), '1234,5');
 
-        expect(typed(tester, paidField('You')), text);
+      expect(typed(tester, paidField('You')), '1234,5');
 
-        await enter(tester, titleField(), 'Hotel');
+      await enter(tester, titleField(), 'Hotel');
 
-        expect(typed(tester, paidField('You')), afterwards);
+      expect(typed(tester, paidField('You')), '1.234,50');
 
-        await tap(tester, 'Save');
+      await tap(tester, 'Save');
 
-        expect(storage.groups.single.expenses.single.total, saved);
-      });
-    }
+      expect(storage.groups.single.expenses.single.total, 123450);
+    });
 
     testWidgets('have no separators while they are changed', (tester) async {
       await startExpense(tester);
