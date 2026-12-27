@@ -7,6 +7,7 @@ import 'package:sumshare/screens/form_page.dart';
 import 'package:sumshare/storage/sqlite_storage.dart';
 
 import '../test/screens/expense_actions.dart';
+import '../test/screens/group_settings_actions.dart';
 import '../test/screens/repayment_actions.dart';
 import '../test/screens/screen_actions.dart';
 
@@ -63,6 +64,7 @@ void main() {
 
     await openAppWith(tester, storage);
     await tap(tester, 'New group');
+    await tap(tester, 'Add participant');
     for (final (field, text) in ['Trip', 'Alex', 'Sam', 'Jo'].indexed) {
       await type(tester, field, text);
     }
@@ -105,18 +107,30 @@ void main() {
     await tap(tester, 'Delete expense');
     await tap(tester, 'Delete');
     await waitUntilSaved(tester);
+    await openGroupSettings(tester);
+    await enter(tester, groupNameField(), 'Summer trip');
+    await tap(tester, 'Add participant');
+    await enter(tester, nameField(3), 'Kim');
+    await tapOn(tester, youButton(1));
+    await tap(tester, 'Save');
+    await waitUntilSaved(tester);
     await storage.close();
     storage = await SqliteStorage.open(databasePath);
     addTearDown(storage.close);
     await openAppWith(tester, storage);
-    await tap(tester, 'Trip');
+    await tap(tester, 'Summer trip');
 
-    expectBalances({'You': r'+$26.66', 'Sam': r'−$33.33', 'Jo': r'+$6.67'});
+    expectBalances({
+      'Alex': r'+$26.66',
+      'You': r'−$33.33',
+      'Jo': r'+$6.67',
+      'Kim': r'$0.00',
+    });
 
     await openTab(tester, 'Records');
 
     expectAbove(tester, 'Breakfast', 'Hotel');
-    expect(recordTile('Jo repaid you'), findsOne);
+    expect(recordTile('Jo repaid Alex'), findsOne);
     expect(recordTile('Dinner'), findsNothing);
   });
 }

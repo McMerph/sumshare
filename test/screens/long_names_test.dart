@@ -5,6 +5,7 @@ import 'package:sumshare/screens/balances_view.dart';
 import 'package:sumshare/screens/records_view.dart';
 
 import 'expense_actions.dart';
+import 'group_settings_actions.dart';
 import 'memory_storage.dart';
 import 'repayment_actions.dart';
 import 'screen_actions.dart';
@@ -66,15 +67,36 @@ void main() {
           await type(tester, 2, longName);
           await tap(tester, 'Create');
 
-          expect(
-            find.text('Someone else has this name. Change one of them.'),
-            findsOne,
-          );
+          expect(find.text(nameRepeated), findsOne);
 
           await type(tester, 2, '$longName 2');
           await tap(tester, 'Create');
 
           expect(find.byType(BackButton).hitTestable(), findsOne);
+
+          await openGroupSettings(tester);
+
+          expect(find.text('Save').hitTestable(), findsOne);
+          expect(find.byType(CloseButton).hitTestable(), findsOne);
+
+          await enter(tester, nameField(1), longName);
+          await tap(tester, 'Save');
+          await tester.ensureVisible(find.text(nameRepeated));
+
+          expect(find.text(nameRepeated).hitTestable(), findsOne);
+
+          await enter(tester, nameField(1), '$longName 2');
+          await tapOn(tester, youButton(1));
+
+          expectYou(tester, [false, true]);
+          expect(youButton(1).hitTestable(), findsOne);
+          expect(tester.getSize(nameField(1)).width, greaterThan(100));
+
+          await tapOn(tester, youButton(0));
+          await tester.tap(find.byType(CloseButton));
+          await tester.pumpAndSettle();
+
+          expect(find.byTooltip('Group settings').hitTestable(), findsOne);
 
           await scrollTo(tester, BalancesView, '$longName 2');
 

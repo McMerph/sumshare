@@ -8,14 +8,16 @@ enum RefusalReason {
   amountNotPositive,
   unknownParticipant,
   participantInUse,
+  currencyInUse,
   repaidThemselves,
   unknownRecord,
 }
 
 class ChangeRefusedException implements Exception {
-  const ChangeRefusedException(this.reason);
+  const ChangeRefusedException(this.reason, {this.participantId});
 
   final RefusalReason reason;
+  final int? participantId;
 
   @override
   String toString() => 'ChangeRefusedException: ${reason.name}';

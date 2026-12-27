@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sumshare/domain/calendar_date.dart';
 import 'package:sumshare/domain/group.dart';
+import 'package:sumshare/domain/group_currency.dart';
 import 'package:sumshare/domain/group_record.dart';
 import 'package:sumshare/domain/refusal.dart';
 
@@ -14,15 +15,20 @@ Group friends() => Group.create(
   name: 'Road trip',
 ).addParticipant('Alex').addParticipant('Sam').addParticipant('Jo');
 
-Matcher isRefused(RefusalReason reason) => throwsA(
-  isA<ChangeRefusedException>().having(
-    (exception) => exception.reason,
-    'reason',
-    reason,
-  ),
+Matcher isRefused(RefusalReason reason, {int? participantId}) => throwsA(
+  isA<ChangeRefusedException>()
+      .having((exception) => exception.reason, 'reason', reason)
+      .having(
+        (exception) => exception.participantId,
+        'participantId',
+        participantId,
+      ),
 );
 
 extension on Group {
+  Iterable<String> get namesInOrder =>
+      participants.map((participant) => participant.name);
+
   Iterable<String> get labelsNewestFirst => recordsNewestFirst.map(
     (record) => switch (record) {
       Expense() => record.title,
@@ -130,12 +136,48 @@ void main() {
     });
   });
 
-  test('"you" is someone in the group', () {
-    expect(friends().chooseYou(samId).youId, samId);
+  test('"you" is someone in the group, and can be cleared', () {
+    final samIsYou = friends().chooseYou(samId);
+
+    expect(samIsYou.youId, samId);
+    expect(samIsYou.chooseYou(null).youId, isNull);
     expect(
       () => friends().chooseYou(9),
       isRefused(RefusalReason.unknownParticipant),
     );
+  });
+
+  group('changing a group', () {
+    test('gives it a new name, which it needs', () {
+      expect(roadTrip().rename(' Summer trip ').name, 'Summer trip');
+      expect(() => roadTrip().rename('  '), isRefused(RefusalReason.nameEmpty));
+    });
+
+    test('gives it another currency while it has no records', () {
+      const yen = (code: 'JPY', decimalPlaces: 0);
+
+      expect(friends().hasRecords, isFalse);
+      expect(friends().changeCurrency(yen).currency, yen);
+    });
+
+    test('keeps the currency once it has an expense or a repayment', () {
+      const yen = (code: 'JPY', decimalPlaces: 0);
+      final withExpense = friends().spend('Hotel', {alexId: 9000});
+      final withRepayment = friends().repay(
+        fromId: joId,
+        toId: samId,
+        amount: 100,
+      );
+
+      for (final group in [withExpense, withRepayment]) {
+        expect(group.hasRecords, isTrue);
+        expect(
+          () => group.changeCurrency(yen),
+          isRefused(RefusalReason.currencyInUse),
+        );
+        expect(group.changeCurrency(noCurrency).currency, noCurrency);
+      }
+    });
   });
 
   group('participants', () {
@@ -158,13 +200,98 @@ void main() {
     });
 
     test('can be renamed, including changing only the case', () {
-      final group = friends().renameParticipant(joId, 'JO');
+      final group = friends().renameParticipants({joId: ' JO '});
 
-      expect(group.participants.last.name, 'JO');
+      expect(group.namesInOrder, ['Alex', 'Sam', 'JO']);
+    });
+
+    test('can swap names', () {
+      final group = friends().renameParticipants({
+        alexId: 'Sam',
+        samId: 'Alex',
+      });
+
+      expect(group.namesInOrder, ['Sam', 'Alex', 'Jo']);
+    });
+
+    test('keep their names if a new one is empty or taken', () {
       expect(
-        () => group.renameParticipant(joId, 'sam'),
-        isRefused(RefusalReason.nameTaken),
+        () => friends().renameParticipants({alexId: 'Al', joId: ' sam'}),
+        isRefused(RefusalReason.nameTaken, participantId: joId),
       );
+      expect(
+        () => friends().renameParticipants({samId: 'Al', joId: 'AL'}),
+        isRefused(RefusalReason.nameTaken, participantId: joId),
+      );
+      expect(
+        () => friends().renameParticipants({samId: '  '}),
+        isRefused(RefusalReason.nameEmpty, participantId: samId),
+      );
+    });
+
+    test('can only be renamed if they are in the group', () {
+      expect(
+        () => friends().renameParticipants({9: 'Kim'}),
+        isRefused(RefusalReason.unknownParticipant),
+      );
+    });
+
+    test('who are not kept leave, and their names can be used again', () {
+      final group = friends().chooseYou(samId).keepParticipants({
+        alexId: 'Alex',
+        joId: 'Sam',
+      });
+
+      expect(group.namesInOrder, ['Alex', 'Sam']);
+      expect(group.youId, isNull);
+    });
+
+    test('who are kept with a taken name are refused, not its owner', () {
+      expect(
+        () => friends().keepParticipants({
+          alexId: 'Jo',
+          samId: 'Sam',
+          joId: 'Jo',
+        }),
+        isRefused(RefusalReason.nameTaken, participantId: alexId),
+      );
+    });
+
+    test('can only be kept if they are in the group', () {
+      expect(
+        () => friends().keepParticipants({alexId: 'Alex', 9: 'Kim'}),
+        isRefused(RefusalReason.unknownParticipant),
+      );
+    });
+
+    test('who join do not take the leftover turn of someone not kept', () {
+      const leeId = 4;
+      final kimIsNext = friends()
+          .addParticipant('Kim')
+          .spend('Breakfast', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .spend('Coffee', {alexId: 1000});
+
+      final group = kimIsNext
+          .keepParticipants({alexId: 'Alex', samId: 'Sam', joId: 'Jo'})
+          .addParticipant('Lee')
+          .spend('Dinner', {alexId: 1001}, {alexId, samId, joId, leeId});
+
+      expect(group.expenses.last.shareByParticipantId, {
+        alexId: 251,
+        samId: 250,
+        joId: 250,
+        leeId: 250,
+      });
+    });
+
+    test('who join later start with a zero balance', () {
+      expect(roadTrip().addParticipant('Kim').balanceByParticipantId, {
+        alexId: 5000,
+        samId: -1000,
+        joId: -4000,
+        kimId: 0,
+      });
     });
   });
 
@@ -1114,10 +1241,20 @@ void main() {
       ]);
     });
 
+    test('clears "you" only if it was them', () {
+      final samIsYou = friends().chooseYou(samId);
+
+      expect(samIsYou.deleteParticipant(samId).youId, isNull);
+      expect(samIsYou.deleteParticipant(joId).youId, samId);
+    });
+
     test('is refused if they paid for or share an expense', () {
       final group = friends().spend('Lunch', {alexId: 2000}, {samId});
       final inUse = isRefused(RefusalReason.participantInUse);
 
+      expect(group.isInRecords(alexId), isTrue);
+      expect(group.isInRecords(samId), isTrue);
+      expect(group.isInRecords(joId), isFalse);
       expect(() => group.deleteParticipant(alexId), inUse);
       expect(() => group.deleteParticipant(samId), inUse);
     });

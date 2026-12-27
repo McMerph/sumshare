@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/domain/group.dart';
 
+import 'expense_actions.dart' show tapOn;
+import 'group_settings_actions.dart';
 import 'memory_storage.dart';
 import 'screen_actions.dart';
 
@@ -33,6 +35,7 @@ void main() {
     await type(tester, 0, 'Road trip');
     await type(tester, 1, 'Alex');
     await type(tester, 2, 'Sam');
+    await tap(tester, 'Add participant');
     await type(tester, 3, 'Jo');
     await tap(tester, 'Create');
     await openApp(tester);
@@ -60,6 +63,12 @@ void main() {
     await tap(tester, 'New group');
   }
 
+  testWidgets('a new group starts with rows for two people', (tester) async {
+    await startGroup(tester);
+
+    expectYou(tester, [true, false]);
+  });
+
   String typed(WidgetTester tester, int field) => tester
       .widget<TextField>(find.byType(TextField).at(field))
       .controller!
@@ -83,25 +92,37 @@ void main() {
     testWidgets('with a repeated name', (tester) async {
       await startGroup(tester);
       await type(tester, 0, 'Road trip');
-      await type(tester, 1, 'Alex');
-      await type(tester, 2, 'Jo');
-      await type(tester, 3, ' jo');
+      await type(tester, 1, 'Jo');
+      await type(tester, 2, ' jo');
       await tap(tester, 'Create');
 
-      expect(
-        find.text('Someone else has this name. Change one of them.'),
-        findsOne,
-      );
+      expect(find.text(nameRepeated), findsOne);
       expect(typed(tester, 0), 'Road trip');
-      expect(typed(tester, 3), ' jo');
+      expect(typed(tester, 2), ' jo');
       expect(storage.groups, isEmpty);
 
       await type(tester, 2, 'Sam');
 
+      expect(find.text(nameRepeated), findsNothing);
+    });
+
+    testWidgets('when "you" was moved to a row without a name', (tester) async {
+      await startGroup(tester);
+      await type(tester, 0, 'Road trip');
+      await type(tester, 1, 'Alex');
+      await tapOn(tester, youButton(1));
+      await tap(tester, 'Create');
+
       expect(
-        find.text('Someone else has this name. Change one of them.'),
-        findsNothing,
+        find.descendant(of: nameField(1), matching: find.text('Add a name.')),
+        findsOne,
       );
+      expect(storage.groups, isEmpty);
+
+      await type(tester, 2, 'Sam');
+      await tap(tester, 'Create');
+
+      expect(storage.groups.single.you!.name, 'Sam');
     });
 
     testWidgets('when saving fails', (tester) async {
@@ -116,7 +137,10 @@ void main() {
       storage.isBroken = false;
       await tap(tester, 'Create');
 
-      expect(find.text('No participants yet'), findsOne);
+      expect(
+        find.text('Add participants to start sharing expenses.'),
+        findsOne,
+      );
       expect(storage.groups.single.name, 'Road trip');
     });
   });
@@ -256,7 +280,7 @@ void main() {
       expect(typed(tester, 1), 'Alex');
     });
 
-    testWidgets('is left out by removing the first participant', (
+    testWidgets('is the first participant until someone else is chosen', (
       tester,
     ) async {
       await startGroup(tester);
@@ -264,13 +288,37 @@ void main() {
       await type(tester, 1, 'Alex');
       await type(tester, 2, 'Sam');
 
-      expect(find.text('The first participant is you.'), findsOne);
+      expectYou(tester, [true, false]);
 
-      await tester.tap(find.byTooltip('Remove Alex'));
-      await tester.pumpAndSettle();
+      await tapOn(tester, youButton(1));
+      await tap(tester, 'Create');
 
-      expect(find.text('You are not in this group.'), findsOne);
+      expect(storage.groups.single.you!.name, 'Sam');
+    });
 
+    testWidgets('can come back after being removed', (tester) async {
+      await startGroup(tester);
+      await type(tester, 0, 'Road trip');
+      await type(tester, 1, 'Alex');
+      await type(tester, 2, 'Sam');
+      await tapOn(tester, find.byTooltip('Remove Alex'));
+
+      expectYou(tester, [false]);
+
+      await tap(tester, 'Add participant');
+      await type(tester, 2, 'Alex');
+      await tapOn(tester, youButton(1));
+      await tap(tester, 'Create');
+
+      expect(storage.groups.single.you!.name, 'Alex');
+    });
+
+    testWidgets('is left out by removing that person', (tester) async {
+      await startGroup(tester);
+      await type(tester, 0, 'Road trip');
+      await type(tester, 1, 'Alex');
+      await type(tester, 2, 'Sam');
+      await tapOn(tester, find.byTooltip('Remove Alex'));
       await tap(tester, 'Create');
 
       expect(find.text('You'), findsNothing);
@@ -294,6 +342,7 @@ void main() {
     await type(tester, 0, 'Road trip');
     await type(tester, 1, 'Alex');
     await type(tester, 2, 'Sam');
+    await tap(tester, 'Add participant');
     await type(tester, 3, 'Jo');
     await tap(tester, 'Add participant');
     await type(tester, 4, 'Kim');
@@ -336,7 +385,10 @@ void main() {
       saving.complete();
       await tester.pumpAndSettle();
 
-      expect(find.text('No participants yet'), findsOne);
+      expect(
+        find.text('Add participants to start sharing expenses.'),
+        findsOne,
+      );
       expect(find.text('Create'), findsNothing);
     });
 
@@ -358,6 +410,16 @@ void main() {
 
       expect(find.text('Groups'), findsOne);
       expect(storage.groups, isEmpty);
+    });
+
+    testWidgets('asks if "you" was moved to a row without a name', (
+      tester,
+    ) async {
+      await startGroup(tester);
+      await tapOn(tester, youButton(1));
+      await press(tester, LogicalKeyboardKey.escape);
+
+      expect(find.text('Discard this group?'), findsOne);
     });
 
     testWidgets('does not ask if only the last name was filled in', (

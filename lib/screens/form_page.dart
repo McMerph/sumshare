@@ -49,33 +49,41 @@ class FormPage extends StatelessWidget {
           child: Scaffold(
             body: AbsorbPointer(
               absorbing: isSaving,
-              child: _HidesKeyboard(
-                child: SafeArea(
-                  minimum: paddingWithoutStatusBar,
-                  child: ColumnPage(
-                    title: title,
-                    leading: CloseButton(
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                    actions: [
-                      FilledButton(onPressed: onSave, child: Text(saveLabel)),
-                    ],
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (problem case final problem?)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                            child: ProblemText(problem),
-                          ),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                            child: child,
-                          ),
-                        ),
+              child: ExcludeFocus(
+                excluding: isSaving,
+                child: _HidesKeyboard(
+                  child: SafeArea(
+                    minimum: paddingWithoutStatusBar,
+                    child: ColumnPage(
+                      title: title,
+                      leading: CloseButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      actions: [
+                        FilledButton(onPressed: onSave, child: Text(saveLabel)),
                       ],
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (problem case final problem?)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                              child: ProblemText(problem),
+                            ),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                12,
+                                16,
+                                24,
+                              ),
+                              child: child,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

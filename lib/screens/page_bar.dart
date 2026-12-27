@@ -11,16 +11,23 @@ class PageBar extends StatelessWidget {
     this.titleStyle = titleTextStyle,
     this.leading,
     this.actions = const [],
+    this.trailing,
   });
 
   final String title;
   final TextStyle titleStyle;
   final Widget? leading;
   final List<Widget> actions;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(leading == null ? 16 : 4, 8, 16, 8),
+    padding: EdgeInsets.fromLTRB(
+      leading == null ? 16 : 4,
+      8,
+      trailing == null ? 16 : 4,
+      8,
+    ),
     child: Row(
       children: [
         ?leading,
@@ -50,6 +57,7 @@ class PageBar extends StatelessWidget {
             ],
           ),
         ),
+        ?trailing,
       ],
     ),
   );

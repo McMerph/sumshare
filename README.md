@@ -16,6 +16,19 @@ You’ll be able to enter both expenses and see those balances offline. Each gro
 
 You’ll choose who shares each expense. Say Jo skips dinner. Alex pays $20 of the $30 bill, Sam pays $10, and only the two of them split it. Each share is $15, so Sam owes Alex $5.
 
+### How amounts are written
+
+Amounts follow the country in your device’s language and region settings, not the language of the app or where you are. The same amount in US dollars looks like this:
+
+| Country | Amount |
+| --- | --- |
+| United States | `$1,234.50` |
+| Germany | `1.234,50 $` |
+
+When you type an amount, SumShare is less strict. `12.50` and `12,50` both mean twelve and a half in every country, because two digits after the separator can only be cents. Three digits could be thousands, so there the country decides: type `1,200` in the United States and `1.200` in Germany.
+
+If your language and region settings name different countries, SumShare may use the one from the language. For example, with “English (United States)” you may see `$1,234.50` even if your region is Germany.
+
 ## Free app and optional cloud sync
 
 The **free, open-source app** will let you create groups, record expenses, split costs, and track repayments on your device. You won’t need an account or a subscription to use it offline.
