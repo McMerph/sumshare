@@ -211,6 +211,10 @@ class SqliteStorage implements Storage {
   });
 
   @override
+  Future<void> deleteGroup(int groupId) =>
+      _database.execute('DELETE FROM groups WHERE id = ?', [groupId]);
+
+  @override
   Future<String?> loadLanguage() async {
     final row = await _database.get('SELECT language FROM settings');
     return row['language'] as String?;

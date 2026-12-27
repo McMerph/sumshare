@@ -75,14 +75,6 @@ void main() {
     expect(sharedByRow('Kim'), findsOne);
   });
 
-  testWidgets('a new row left empty is ignored', (tester) async {
-    await openSettingsOf(tester, roadTrip());
-    await tap(tester, 'Add participant');
-    await tap(tester, 'Save');
-
-    expect(savedNames(), ['Alex', 'Sam', 'Jo']);
-  });
-
   testWidgets('people can swap names', (tester) async {
     await openSettingsOf(tester, roadTrip());
     await enter(tester, nameField(1), 'Jo');
@@ -172,10 +164,9 @@ void main() {
       expect(savedNames(), ['Alex', 'Sam', 'Jo']);
     });
 
-    testWidgets('when "you" has no name', (tester) async {
+    testWidgets('with a new row left empty', (tester) async {
       await openSettingsOf(tester, friends());
       await tap(tester, 'Add participant');
-      await tapOn(tester, youButton(3));
       await tap(tester, 'Save');
 
       expect(
@@ -183,7 +174,7 @@ void main() {
         findsOne,
       );
       expect(hasFocus(tester, nameField(3)), isTrue);
-      expect(saved().youId, 1);
+      expect(savedNames(), ['Alex', 'Sam', 'Jo']);
     });
 
     testWidgets('when saving fails', (tester) async {

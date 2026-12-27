@@ -31,7 +31,6 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
     TypedParticipant(),
   ];
   late TypedParticipant? _you = _participants.first;
-  var _isYouChosen = false;
   GroupCurrency _currency = regionCurrency?.forGroup ?? noCurrency;
 
   late final List<Object?> _contentAtStart;
@@ -56,18 +55,12 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
     super.dispose();
   }
 
-  Iterable<TypedParticipant> get _participantsToSave => _participants.where(
-    (participant) =>
-        !participant.isEmptyNewRow || (_isYouChosen && participant == _you),
-  );
-
   List<Object?> get _content => [
     _name.text.trim(),
     _currency,
-    for (final participant in _participantsToSave) ...[
-      participant.name,
-      participant == _you,
-    ],
+    _you,
+    for (final participant in _participants)
+      if (!participant.isEmptyNewRow) (participant, participant.name),
   ];
 
   void _change([VoidCallback? change]) => setState(() {
@@ -110,7 +103,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       _nameFocus.requestFocus();
       return null;
     }
-    for (final participant in _participantsToSave) {
+    for (final participant in _participants) {
       try {
         group = group.addParticipant(participant.name);
       } on ChangeRefusedException catch (refusal) {
@@ -196,10 +189,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             onChanged: _change,
             onAdd: _addParticipant,
             onRemove: _removeParticipant,
-            onYouChanged: (participant) => _change(() {
-              _you = participant;
-              _isYouChosen = true;
-            }),
+            onYouChanged: (participant) => _change(() => _you = participant),
           ),
         ],
       ),

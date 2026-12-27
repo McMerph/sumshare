@@ -27,6 +27,13 @@ class MemoryStorage implements Storage {
   }
 
   @override
+  Future<void> deleteGroup(int groupId) async {
+    await saveDelay;
+    if (isBroken) throw Exception('storage is broken');
+    groups = groups.where((saved) => saved.id != groupId).toList();
+  }
+
+  @override
   Future<String?> loadLanguage() async => language;
 
   @override

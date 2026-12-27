@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/domain/group.dart';
 
-import 'expense_actions.dart' show tapOn;
+import 'expense_actions.dart' show enter, tapOn;
 import 'group_settings_actions.dart';
 import 'memory_storage.dart';
 import 'screen_actions.dart';
@@ -63,6 +63,12 @@ void main() {
     await tap(tester, 'New group');
   }
 
+  Future<void> typeRoadTripWithAlexAndSam(WidgetTester tester) async {
+    await type(tester, 0, 'Road trip');
+    await type(tester, 1, 'Alex');
+    await type(tester, 2, 'Sam');
+  }
+
   testWidgets('a new group starts with rows for two people', (tester) async {
     await startGroup(tester);
 
@@ -106,28 +112,32 @@ void main() {
       expect(find.text(nameRepeated), findsNothing);
     });
 
-    testWidgets('when "you" was moved to a row without a name', (tester) async {
+    testWidgets('with rows left empty, one after the other', (tester) async {
       await startGroup(tester);
       await type(tester, 0, 'Road trip');
-      await type(tester, 1, 'Alex');
-      await tapOn(tester, youButton(1));
-      await tap(tester, 'Create');
 
-      expect(
-        find.descendant(of: nameField(1), matching: find.text('Add a name.')),
-        findsOne,
-      );
-      expect(storage.groups, isEmpty);
+      for (final (position, name) in ['Alex', 'Sam'].indexed) {
+        await tap(tester, 'Create');
 
-      await type(tester, 2, 'Sam');
-      await tap(tester, 'Create');
+        expect(
+          find.descendant(
+            of: nameField(position),
+            matching: find.text('Add a name.'),
+          ),
+          findsOne,
+        );
+        expect(hasFocus(tester, nameField(position)), isTrue);
+        expect(storage.groups, isEmpty);
 
-      expect(storage.groups.single.you!.name, 'Sam');
+        await enter(tester, nameField(position), name);
+
+        expect(find.text('Add a name.'), findsNothing);
+      }
     });
 
     testWidgets('when saving fails', (tester) async {
       await startGroup(tester);
-      await type(tester, 0, 'Road trip');
+      await typeRoadTripWithAlexAndSam(tester);
       storage.isBroken = true;
       await tap(tester, 'Create');
 
@@ -137,10 +147,7 @@ void main() {
       storage.isBroken = false;
       await tap(tester, 'Create');
 
-      expect(
-        find.text('Add participants to start sharing expenses.'),
-        findsOne,
-      );
+      expect(find.text('Add expense'), findsOne);
       expect(storage.groups.single.name, 'Road trip');
     });
   });
@@ -153,7 +160,7 @@ void main() {
 
     testWidgets('starts as the one used in the region', (tester) async {
       await startGroup(tester, region: 'JP');
-      await type(tester, 0, 'Road trip');
+      await typeRoadTripWithAlexAndSam(tester);
       await tap(tester, 'Create');
 
       expect(find.text('Japanese Yen'), findsOne);
@@ -184,7 +191,7 @@ void main() {
     for (final text in ['phil', 'PHP', '₱', ' php ']) {
       testWidgets('is found by searching "$text"', (tester) async {
         await startGroup(tester);
-        await type(tester, 0, 'Road trip');
+        await typeRoadTripWithAlexAndSam(tester);
         await tap(tester, 'US Dollar');
         await search(tester, text);
         await tap(tester, 'Philippine Peso');
@@ -197,7 +204,7 @@ void main() {
 
     testWidgets('can be none', (tester) async {
       await startGroup(tester);
-      await type(tester, 0, 'Card game');
+      await typeRoadTripWithAlexAndSam(tester);
       await tap(tester, 'US Dollar');
       await tap(tester, 'No currency');
       await tap(tester, 'Create');
@@ -208,7 +215,7 @@ void main() {
 
     testWidgets('can be one that is not listed', (tester) async {
       await startGroup(tester, region: 'JP');
-      await type(tester, 0, 'Road trip');
+      await typeRoadTripWithAlexAndSam(tester);
       await tap(tester, 'Japanese Yen');
       await search(tester, 'XYZ');
       await tap(tester, 'Use “XYZ”');
@@ -284,9 +291,7 @@ void main() {
       tester,
     ) async {
       await startGroup(tester);
-      await type(tester, 0, 'Road trip');
-      await type(tester, 1, 'Alex');
-      await type(tester, 2, 'Sam');
+      await typeRoadTripWithAlexAndSam(tester);
 
       expectYou(tester, [true, false]);
 
@@ -298,9 +303,7 @@ void main() {
 
     testWidgets('can come back after being removed', (tester) async {
       await startGroup(tester);
-      await type(tester, 0, 'Road trip');
-      await type(tester, 1, 'Alex');
-      await type(tester, 2, 'Sam');
+      await typeRoadTripWithAlexAndSam(tester);
       await tapOn(tester, find.byTooltip('Remove Alex'));
 
       expectYou(tester, [false]);
@@ -315,25 +318,13 @@ void main() {
 
     testWidgets('is left out by removing that person', (tester) async {
       await startGroup(tester);
-      await type(tester, 0, 'Road trip');
-      await type(tester, 1, 'Alex');
-      await type(tester, 2, 'Sam');
+      await typeRoadTripWithAlexAndSam(tester);
       await tapOn(tester, find.byTooltip('Remove Alex'));
       await tap(tester, 'Create');
 
       expect(find.text('You'), findsNothing);
       expect(find.text('Sam'), findsOne);
       expect(storage.groups.single.youId, isNull);
-    });
-
-    testWidgets('is left out if the first name is empty', (tester) async {
-      await startGroup(tester);
-      await type(tester, 0, 'Road trip');
-      await type(tester, 2, 'Sam');
-      await tap(tester, 'Create');
-
-      expect(find.text('You'), findsNothing);
-      expect(find.text('Sam'), findsOne);
     });
   });
 
@@ -356,9 +347,22 @@ void main() {
     );
   });
 
-  testWidgets('back from a new group leads to the list', (tester) async {
+  testWidgets('a group without people is created by removing every row', (
+    tester,
+  ) async {
     await startGroup(tester);
     await type(tester, 0, 'Road trip');
+    await tapOn(tester, find.byTooltip('Remove').last);
+    await tapOn(tester, find.byTooltip('Remove'));
+    await tap(tester, 'Create');
+
+    expect(find.text('Add participants to start sharing expenses.'), findsOne);
+    expect(storage.groups.single.participants, isEmpty);
+  });
+
+  testWidgets('back from a new group leads to the list', (tester) async {
+    await startGroup(tester);
+    await typeRoadTripWithAlexAndSam(tester);
     await tap(tester, 'Create');
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
@@ -372,7 +376,7 @@ void main() {
       final saving = Completer<void>();
       storage.saveDelay = saving.future;
       await startGroup(tester);
-      await type(tester, 0, 'Road trip');
+      await typeRoadTripWithAlexAndSam(tester);
       await tester.tap(find.text('Create'));
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -385,10 +389,7 @@ void main() {
       saving.complete();
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('Add participants to start sharing expenses.'),
-        findsOne,
-      );
+      expect(find.text('Add expense'), findsOne);
       expect(find.text('Create'), findsNothing);
     });
 
@@ -417,6 +418,20 @@ void main() {
     ) async {
       await startGroup(tester);
       await tapOn(tester, youButton(1));
+      await press(tester, LogicalKeyboardKey.escape);
+
+      expect(find.text('Discard this group?'), findsOne);
+    });
+
+    testWidgets('asks if the last name was moved to another row', (
+      tester,
+    ) async {
+      storage.groups = [
+        Group.create(id: 1, name: 'Flat').addParticipant('Alex').chooseYou(1),
+      ];
+      await startGroup(tester);
+      await enter(tester, nameField(0), '');
+      await enter(tester, nameField(1), 'Alex');
       await press(tester, LogicalKeyboardKey.escape);
 
       expect(find.text('Discard this group?'), findsOne);
@@ -457,15 +472,24 @@ void main() {
         await tabTo(tester, find.widgetWithText(FilledButton, 'New group'));
         await press(tester, LogicalKeyboardKey.space);
         tester.testTextInput.enterText('Road trip');
+        await tabTo(tester, nameField(0));
+        tester.testTextInput.enterText('Alex');
+        await tabTo(tester, nameField(1));
+        tester.testTextInput.enterText('Sam');
         await pressEnterWith(tester, modifier);
 
-        expect(storage.groups.single.name, 'Road trip');
+        expect(
+          storage.groups.single.participants.map(
+            (participant) => participant.name,
+          ),
+          ['Alex', 'Sam'],
+        );
       });
     }
 
     testWidgets('creates a group when no field has the focus', (tester) async {
       await startGroup(tester);
-      await type(tester, 0, 'Road trip');
+      await typeRoadTripWithAlexAndSam(tester);
       FocusManager.instance.primaryFocus!.unfocus();
       await tester.pump();
       await pressEnterWith(tester, LogicalKeyboardKey.controlLeft);
@@ -530,7 +554,7 @@ void main() {
   ) async {
     await resize(tester, wideWindow);
     await startGroup(tester);
-    await type(tester, 0, 'Road trip');
+    await typeRoadTripWithAlexAndSam(tester);
     await tap(tester, 'US Dollar');
     await tester.enterText(find.byType(TextField).last, 'phil');
     await resize(tester, const Size(400, 700));
@@ -544,6 +568,9 @@ void main() {
     expect(find.text('Philippine Peso'), findsOne);
 
     await tap(tester, 'Create');
+
+    expect(find.text('Add expense'), findsOne);
+
     await resize(tester, const Size(400, 700));
 
     expect(find.text('Philippine Peso'), findsOne);

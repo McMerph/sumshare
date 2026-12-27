@@ -132,5 +132,13 @@ void main() {
     expectAbove(tester, 'Breakfast', 'Hotel');
     expect(recordTile('Jo repaid Alex'), findsOne);
     expect(recordTile('Dinner'), findsNothing);
+
+    await openGroupSettings(tester);
+    await tap(tester, 'Delete group');
+    await tap(tester, 'Delete');
+    await waitUntilSaved(tester);
+
+    expect(find.text('Summer trip'), findsNothing);
+    expect(await storage.loadGroups(), isEmpty);
   });
 }
