@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sumshare/domain/calendar_date.dart';
+import 'package:sumshare/domain/group.dart';
+import 'package:sumshare/domain/group_record.dart';
 import 'package:sumshare/screens/balances_view.dart';
 import 'package:sumshare/screens/records_view.dart';
 
@@ -9,6 +12,7 @@ import 'group_settings_actions.dart';
 import 'memory_storage.dart';
 import 'repayment_actions.dart';
 import 'screen_actions.dart';
+import 'starting_balances_actions.dart';
 
 const windowSizes = {
   'a small phone': Size(320, 568),
@@ -242,6 +246,112 @@ void main() {
 
           expect(find.text('New group').hitTestable(), findsOne);
           expect(storage.groups, isEmpty);
+        });
+
+        testWidgets('$kind in a name fits an archived group in $window with '
+            'text size $textScale', (tester) async {
+          final longName = name.trim();
+          final storage = MemoryStorage()
+            ..groups = [
+              Group.create(
+                    id: 1,
+                    name: longName,
+                    currency: (code: 'M' * 10, decimalPlaces: 2),
+                  )
+                  .addParticipant(longName)
+                  .addParticipant('$longName 2')
+                  .addParticipant('$longName 3')
+                  .chooseYou(1)
+                  .setStartingBalances({
+                    1: 99999999999999,
+                    2: -99999999999998,
+                    3: -1,
+                  })
+                  .addExpense(
+                    title: longName,
+                    date: CalendarDate(2026, 12, 25),
+                    note: 'Note $longName',
+                    contributions: const [Contribution(payerId: 1, amount: 1)],
+                    sharedByIds: {1, 2},
+                  ),
+            ];
+          tester.platformDispatcher.textScaleFactorTestValue = textScale;
+          addTearDown(tester.platformDispatcher.clearAllTestValues);
+          await resize(tester, size);
+          await openAppWith(tester, storage);
+
+          Future<void> expectVisible(Finder target) async {
+            await tester.ensureVisible(target);
+            await tester.pumpAndSettle();
+
+            expect(target.hitTestable(), findsOne);
+          }
+
+          await tap(tester, longName);
+          await openGroupSettings(tester);
+          await expectVisible(balanceField('$longName 2'));
+          await expectVisible(directionField('$longName 2'));
+          await expectVisible(autoButton('$longName 2'));
+          await tap(tester, 'Who owes whom');
+          await expectVisible(debtAmount(0));
+          await expectVisible(find.byTooltip('Remove debt').first);
+          await expectVisible(find.text('Add debt'));
+          await tapOn(tester, find.byTooltip('Remove $longName 2'));
+
+          expect(find.text('Cancel').hitTestable(), findsOne);
+          expect(find.text('Continue').hitTestable(), findsOne);
+
+          await tap(tester, 'Continue');
+
+          expect(find.text('Create').hitTestable(), findsOne);
+          expect(find.byType(CloseButton).hitTestable(), findsOne);
+
+          await expectVisible(balanceField('$longName 3'));
+          await tester.tap(find.byType(CloseButton));
+          await tester.pumpAndSettle();
+          await openGroupSettings(tester);
+          await tap(tester, 'Archive group');
+
+          expect(find.text('Cancel').hitTestable(), findsOne);
+          expect(find.text('Archive').hitTestable(), findsOne);
+
+          await enter(tester, find.byType(TextField).last, 'Left: $longName');
+
+          expect(find.text('Cancel').hitTestable(), findsOne);
+          expect(find.text('Archive').hitTestable(), findsOne);
+
+          await tap(tester, 'Archive');
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+          final archiveNote = find.text('Left: $longName');
+          await tester.ensureVisible(archiveNote);
+          await tester.pumpAndSettle();
+          await tester.tapAt(
+            tester.getTopLeft(archiveNote) + const Offset(4, 4),
+          );
+          await tester.pumpAndSettle();
+          await enter(tester, find.byType(TextField), 'Note $longName');
+          await expectVisible(find.text('Cancel'));
+          await expectVisible(find.text('Save'));
+          await tap(tester, 'Save');
+          await expectVisible(find.text('Unarchive'));
+          await expectVisible(find.text('Delete group'));
+          await tester.ensureVisible(find.text('Note $longName').last);
+          if (size.width < 600) await tap(tester, 'Records');
+          await tapOn(
+            tester,
+            find.descendant(
+              of: find.byType(RecordsView),
+              matching: find.text(longName),
+            ),
+          );
+
+          expect(find.text('Expense').hitTestable(), findsOne);
+
+          await tapOn(tester, find.byType(CloseButton));
+          await tapOn(tester, find.byType(BackButton));
+
+          expect(find.text('Archived').hitTestable(), findsOne);
         });
       }
     }

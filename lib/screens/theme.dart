@@ -97,7 +97,26 @@ ThemeData _theme(ColorScheme colors) {
     textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(side: focusRing, shape: buttonShape),
     ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: ButtonStyle(
+        side: WidgetStateProperty.resolveWith(
+          (states) =>
+              focusRing.resolve(states) ??
+              BorderSide(color: colors.outlineVariant),
+        ),
+        shape: buttonShape,
+      ),
+    ),
     iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: focusRing)),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        foregroundColor: colors.onSurfaceVariant,
+        selectedBackgroundColor: colors.primary,
+        selectedForegroundColor: colors.onPrimary,
+        side: BorderSide(color: colors.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
     chipTheme: ChipThemeData(
       selectedColor: colors.primary,
       checkmarkColor: colors.onPrimary,

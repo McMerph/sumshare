@@ -6,8 +6,8 @@ import '../domain/calendar_date.dart';
 import '../domain/group.dart';
 import '../domain/group_record.dart';
 import '../domain/participant.dart';
-import 'storage.dart';
 import 'migrations.dart';
+import 'storage.dart';
 
 typedef _Row = Map<String, Object?>;
 
@@ -35,11 +35,13 @@ class SqliteStorage implements Storage {
     transaction,
   ) async {
     final groupRows = await transaction.getAll(
-      'SELECT id, name, currency_code, decimal_places, you_id '
+      'SELECT id, name, currency_code, decimal_places, you_id, '
+      'archived_on, archive_note '
       'FROM groups ORDER BY id DESC',
     );
     final participantRows = await transaction.getAll(
-      'SELECT group_id, id, name FROM participants ORDER BY group_id, id',
+      'SELECT group_id, id, name, starting_balance '
+      'FROM participants ORDER BY group_id, id',
     );
     final expenseRows = await transaction.getAll(
       'SELECT group_id, id, title, date, position, note, '
@@ -111,9 +113,18 @@ class SqliteStorage implements Storage {
             decimalPlaces: row['decimal_places'] as int,
           ),
           youId: row['you_id'] as int?,
+          archivedOn: switch (row['archived_on'] as String?) {
+            null => null,
+            final date => CalendarDate.parse(date),
+          },
+          archiveNote: row['archive_note'] as String,
           participants: List.unmodifiable([
             for (final row in participantRowsByGroupId[row['id']] ?? <_Row>[])
-              Participant(id: row['id'] as int, name: row['name'] as String),
+              Participant(
+                id: row['id'] as int,
+                name: row['name'] as String,
+                startingBalance: row['starting_balance'] as int,
+              ),
           ]),
           expenses: List.unmodifiable(
             (expenseRowsByGroupId[row['id']] ?? <_Row>[]).map(expenseFrom),
@@ -131,26 +142,42 @@ class SqliteStorage implements Storage {
       (row['group_id'] as int, row['expense_id'] as int);
 
   @override
-  Future<void> saveGroup(Group group) => _database.writeTransaction((
-    transaction,
-  ) async {
+  Future<void> saveGroup(Group group) => saveGroups([group]);
+
+  @override
+  Future<void> saveGroups(List<Group> groups) =>
+      _database.writeTransaction((transaction) async {
+        for (final group in groups) {
+          await _save(group, transaction);
+        }
+      });
+
+  static Future<void> _save(Group group, SqliteWriteContext transaction) async {
     await transaction.execute('DELETE FROM groups WHERE id = ?', [group.id]);
     await transaction.execute(
-      'INSERT INTO groups (id, name, currency_code, decimal_places, you_id) '
-      'VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO groups (id, name, currency_code, decimal_places, you_id, '
+      'archived_on, archive_note) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
         group.id,
         group.name,
         group.currency.code,
         group.currency.decimalPlaces,
         group.youId,
+        group.archivedOn?.isoText,
+        group.archiveNote,
       ],
     );
     await transaction.executeBatch(
-      'INSERT INTO participants (group_id, id, name) VALUES (?, ?, ?)',
+      'INSERT INTO participants (group_id, id, name, starting_balance) '
+      'VALUES (?, ?, ?, ?)',
       [
         for (final participant in group.participants)
-          [group.id, participant.id, participant.name],
+          [
+            group.id,
+            participant.id,
+            participant.name,
+            participant.startingBalance,
+          ],
       ],
     );
     await transaction.executeBatch(
@@ -208,7 +235,7 @@ class SqliteStorage implements Storage {
           ],
       ],
     );
-  });
+  }
 
   @override
   Future<void> deleteGroup(int groupId) =>

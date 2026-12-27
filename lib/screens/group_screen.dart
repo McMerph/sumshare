@@ -4,16 +4,20 @@ import '../domain/group.dart';
 import '../domain/group_record.dart';
 import '../domain/suggested_repayments.dart';
 import '../l10n/app_localizations.dart';
+import 'archived_balances_view.dart';
+import 'ask_to_discard.dart';
 import 'balances_view.dart';
 import 'closes_with_escape.dart';
 import 'expense_screen.dart';
 import 'group_settings_screen.dart';
+import 'new_group_screen.dart';
 import 'page_bar.dart';
 import 'records_view.dart';
 import 'repayment_screen.dart';
 import 'saved_data.dart';
 import 'show_message.dart';
 import 'theme.dart';
+import 'typed_archive_note.dart';
 
 class GroupScreen extends StatefulWidget {
   const GroupScreen({
@@ -36,6 +40,7 @@ class _GroupScreenState extends State<GroupScreen>
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final _tabs = TabController(length: 2, vsync: this);
+  final _archiveNote = TypedArchiveNote();
   late var _lastKnownGroup = widget.savedData.groupWithId(widget.groupId);
   Widget? _form;
   int? _openRecordId;
@@ -47,15 +52,25 @@ class _GroupScreenState extends State<GroupScreen>
   @override
   void dispose() {
     _tabs.dispose();
+    _archiveNote.dispose();
     super.dispose();
   }
 
   Future<void> _leave() async {
-    if (await _closeForm() && mounted) Navigator.of(context).pop();
+    if (!await _closeForm() || !mounted) return;
+    if (_archiveNote.hasChanges) {
+      final discards = await askToDiscard(
+        context,
+        question: AppLocalizations.of(context).discardChanges,
+      );
+      if (!discards || !mounted) return;
+    }
+    Navigator.of(context).pop();
   }
 
   Future<bool> _closeForm() async {
     final forms = _navigatorKey.currentState!;
+    if (!forms.canPop()) return true;
     await forms.maybePop();
     return mounted && !forms.canPop();
   }
@@ -80,9 +95,24 @@ class _GroupScreenState extends State<GroupScreen>
         groupId: widget.groupId,
         addsParticipant: addsParticipant,
         onDeleted: _leaveDeletedGroup,
+        onContinue: _continueWithout,
       ),
     );
   }
+
+  void _continueWithout(int participantId, {required String archiveNote}) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => NewGroupScreen(
+            savedData: widget.savedData,
+            continued: (
+              oldGroupId: widget.groupId,
+              withoutId: participantId,
+              archiveNote: archiveNote,
+            ),
+          ),
+        ),
+      );
 
   void _leaveDeletedGroup() {
     showMessage(
@@ -145,17 +175,13 @@ class _GroupScreenState extends State<GroupScreen>
       key: _navigatorKey,
       onGenerateRoute: (_) => MaterialPageRoute<void>(
         builder: (context) => ListenableBuilder(
-          listenable: widget.savedData,
-          builder: (context, _) => _GroupHome(
-            group: _group,
-            tabs: _tabs,
-            onLeave: _leave,
-            onAddExpense: _addExpense,
-            onOpenRecord: _openRecord,
-            onRecordRepayment: _recordRepayment,
-            onMoveRecord: _moveRecord,
-            onOpenSettings: _openSettings,
-            onAddParticipants: () => _openSettings(addsParticipant: true),
+          listenable: Listenable.merge([widget.savedData, _archiveNote]),
+          builder: (context, _) => PopScope(
+            canPop: !_archiveNote.hasChanges,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _leave();
+            },
+            child: _home(_group),
           ),
         ),
       ),
@@ -170,6 +196,28 @@ class _GroupScreenState extends State<GroupScreen>
       ),
     );
   }
+
+  Widget _home(Group group) => _GroupHome(
+    group: group,
+    balances: group.isArchived
+        ? ArchivedBalancesView(
+            savedData: widget.savedData,
+            group: group,
+            typedNote: _archiveNote,
+            onDeleted: _leaveDeletedGroup,
+          )
+        : BalancesView(
+            group: group,
+            onRecordRepayment: _recordRepayment,
+            onAddParticipants: () => _openSettings(addsParticipant: true),
+          ),
+    tabs: _tabs,
+    onLeave: _leave,
+    onAddExpense: _addExpense,
+    onOpenRecord: _openRecord,
+    onMoveRecord: _moveRecord,
+    onOpenSettings: _openSettings,
+  );
 
   Widget _besideRecords(Widget child) => Row(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,21 +240,23 @@ class _GroupScreenState extends State<GroupScreen>
                       PageBar(
                         title: group.name,
                         leading: BackButton(onPressed: _leave),
-                        trailing: _SettingsButton(
-                          onPressed: _form is GroupSettingsScreen
-                              ? null
-                              : _openSettings,
-                        ),
+                        trailing: group.isArchived
+                            ? null
+                            : _SettingsButton(
+                                onPressed: _form is GroupSettingsScreen
+                                    ? null
+                                    : _openSettings,
+                              ),
                       ),
                       Expanded(
                         child: RecordsView(
                           group: group,
                           openRecordId: _openRecordId,
                           onOpen: _openRecord,
-                          onMove: _moveRecord,
+                          onMove: group.isArchived ? null : _moveRecord,
                         ),
                       ),
-                      if (group.participants.isNotEmpty)
+                      if (_canAddExpenses(group))
                         _AddExpenseButton(
                           onPressed: _form == null ? _addExpense : null,
                         ),
@@ -232,40 +282,36 @@ class _GroupScreenState extends State<GroupScreen>
   );
 }
 
+bool _canAddExpenses(Group group) =>
+    !group.isArchived && group.participants.isNotEmpty;
+
 bool _isWide(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= wideWindowWidth;
 
 class _GroupHome extends StatelessWidget {
   const _GroupHome({
     required this.group,
+    required this.balances,
     required this.tabs,
     required this.onLeave,
     required this.onAddExpense,
     required this.onOpenRecord,
-    required this.onRecordRepayment,
     required this.onMoveRecord,
     required this.onOpenSettings,
-    required this.onAddParticipants,
   });
 
   final Group group;
+  final Widget balances;
   final TabController tabs;
   final VoidCallback onLeave;
   final VoidCallback onAddExpense;
   final ValueChanged<GroupRecord> onOpenRecord;
-  final ValueChanged<SuggestedRepayment?> onRecordRepayment;
   final void Function(int recordId, int toIndex) onMoveRecord;
   final VoidCallback onOpenSettings;
-  final VoidCallback onAddParticipants;
 
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    final balances = BalancesView(
-      group: group,
-      onRecordRepayment: onRecordRepayment,
-      onAddParticipants: onAddParticipants,
-    );
     if (_isWide(context)) {
       return Scaffold(
         body: SafeArea(
@@ -288,7 +334,9 @@ class _GroupHome extends StatelessWidget {
             PageBar(
               title: group.name,
               leading: BackButton(onPressed: onLeave),
-              trailing: _SettingsButton(onPressed: onOpenSettings),
+              trailing: group.isArchived
+                  ? null
+                  : _SettingsButton(onPressed: onOpenSettings),
             ),
             TabBar(
               controller: tabs,
@@ -305,7 +353,7 @@ class _GroupHome extends StatelessWidget {
                   RecordsView(
                     group: group,
                     onOpen: onOpenRecord,
-                    onMove: onMoveRecord,
+                    onMove: group.isArchived ? null : onMoveRecord,
                   ),
                 ],
               ),
@@ -313,12 +361,12 @@ class _GroupHome extends StatelessWidget {
           ],
         ),
       ),
-      bottomNavigationBar: group.participants.isEmpty
-          ? null
-          : SafeArea(
+      bottomNavigationBar: _canAddExpenses(group)
+          ? SafeArea(
               top: false,
               child: _AddExpenseButton(onPressed: onAddExpense),
-            ),
+            )
+          : null,
     );
   }
 }

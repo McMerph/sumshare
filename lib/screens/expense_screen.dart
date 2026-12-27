@@ -261,10 +261,15 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             sharedByIds: _sharedByIds,
           );
     final isNew = widget.expenseId == null;
+    final isReadOnly = group.isArchived;
     return FormPage(
-      title: isNew ? texts.newExpense : texts.editExpense,
+      title: isReadOnly
+          ? texts.expense
+          : isNew
+          ? texts.newExpense
+          : texts.editExpense,
       saveLabel: texts.save,
-      onSave: _save,
+      onSave: isReadOnly ? null : _save,
       isSaving: _isSaving,
       hasChanges: !listEquals(_content, _contentAtStart),
       discardQuestion: isNew ? texts.discardExpense : texts.discardChanges,
@@ -304,6 +309,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             field: TextField(
               controller: _title,
               focusNode: _titleFocus,
+              maxLines: isReadOnly ? null : 1,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               onChanged: (_) => _change(),
@@ -318,12 +324,18 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             onDateChosen: (date) => _change(() => _date = date),
           ),
           const SizedBox(height: 8),
-          NoteField(controller: _note, onChanged: _change),
+          NoteField(
+            controller: _note,
+            showsAllLines: isReadOnly,
+            onChanged: _change,
+          ),
           const SizedBox(height: 16),
           SectionHeading(
             key: _sharedByKey,
             title: texts.sharedBy,
-            action: _sharedByIds.length == group.participants.length
+            action: isReadOnly
+                ? null
+                : _sharedByIds.length == group.participants.length
                 ? texts.clear
                 : texts.selectEveryone,
             onAction: () => _change(
@@ -354,7 +366,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
               amounts: amounts,
             ),
           ],
-          if (widget.expenseId case final id?) ...[
+          if (widget.expenseId case final id? when !isReadOnly) ...[
             const SizedBox(height: 16),
             DeleteButton(
               label: texts.deleteExpense,

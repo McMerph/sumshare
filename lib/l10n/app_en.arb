@@ -62,7 +62,7 @@
   },
   "sameNumbers": "The numbers stay the same.",
   "convertQuestion": "Convert all amounts?",
-  "convertExplanation": "Every expense and repayment will be converted at {rate}.\n\nSome amounts or shares will be rounded, so debts can change slightly. If you change back later, you may not get exactly the old amounts.",
+  "convertExplanation": "Every expense, repayment, and starting balance will be converted at {rate}.\n\nSome amounts or shares will be rounded, so debts can change slightly. If you change back later, you may not get exactly the old amounts.",
   "@convertExplanation": {
     "placeholders": {
       "rate": { "type": "String" }
@@ -70,7 +70,47 @@
   },
   "convert": "Convert",
   "participantNameEmpty": "Add a name.",
-  "participantInRecords": "This person has expenses or repayments, so they can’t be removed.",
+  "participantInRecords": "This person has expenses, repayments, or a starting balance, so they can’t be removed.",
+  "startingBalances": "Starting balances",
+  "owes": "owes",
+  "isOwed": "is owed",
+  "auto": "Auto",
+  "autoExplanation": "Calculated from the other balances",
+  "autoNamed": "Auto, {name}",
+  "@autoNamed": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "whoOwesWhom": "Who owes whom",
+  "debts": "Debts",
+  "addDebt": "Add debt",
+  "removeDebt": "Remove debt",
+  "owesInDebt": "owes",
+  "archiveGroup": "Archive group",
+  "archiveQuestion": "Archive “{name}”?",
+  "@archiveQuestion": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "debtsNotSettled": "Some debts aren’t settled:",
+  "oneOwes": "{name} owes",
+  "@oneOwes": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "oneIsOwed": "{name} is owed",
+  "@oneIsOwed": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "archive": "Archive",
+  "saveChangesFirst": "Save your changes first.",
+  "groupArchived": "Group archived",
+  "archived": "Archived",
   "addParticipantsToStart": "Add participants to start sharing expenses.",
   "addParticipants": "Add participants",
   "discardGroup": "Discard this group?",
@@ -80,6 +120,7 @@
   "noExpenses": "No expenses yet.",
   "addExpense": "Add expense",
   "newExpense": "New expense",
+  "expense": "Expense",
   "editExpense": "Edit expense",
   "save": "Save",
   "amount": "Amount",
@@ -396,5 +437,43 @@
   "appSettings": "App settings",
   "language": "Language",
   "sameAsDevice": "Same as device",
-  "languageNotSaved": "The language wasn’t saved. Try again."
+  "languageNotSaved": "The language wasn’t saved. Try again.",
+  "archivedOn": "Archived on {date}",
+  "@archivedOn": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "archiveNote": "Archive note",
+  "changeArchiveNote": "Change archive note",
+  "startedAt": "Started at {balance}",
+  "@startedAt": {
+    "placeholders": {
+      "balance": { "type": "String" }
+    }
+  },
+  "unarchive": "Unarchive",
+  "continueQuestion": "Continue without {name}?",
+  "@continueQuestion": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "continueReason": "{name} has expenses, repayments, or a starting balance, so {name} can’t be removed from this group. You can continue in a new group without {name}.",
+  "@continueReason": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "balanceWillBeShared": "{name}’s {balance} will be shared: {shares}.",
+  "@balanceWillBeShared": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "balance": { "type": "String" },
+      "shares": { "type": "String" }
+    }
+  },
+  "balancesCanBeChanged": "You can change the balances before you create the new group.",
+  "groupWillBeArchived": "This group will be archived.",
+  "continueInNewGroup": "Continue"
 }

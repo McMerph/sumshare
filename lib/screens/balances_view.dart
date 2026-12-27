@@ -5,11 +5,9 @@ import '../domain/group.dart';
 import '../domain/suggested_repayments.dart';
 import '../l10n/app_localizations.dart';
 import 'amount_format.dart';
-import 'amount_tile.dart';
 import 'keyboard_list.dart';
-import 'participant_dot.dart';
+import 'participant_balance_tile.dart';
 import 'settle_up.dart';
-import 'shown_name.dart';
 
 class BalancesView extends StatelessWidget {
   const BalancesView({
@@ -28,12 +26,11 @@ class BalancesView extends StatelessWidget {
     final texts = AppLocalizations.of(context);
     final currency = currencyWithCode(group.currency.code);
     final amounts = AmountFormat(group.currency);
-    final balanceByParticipantId = group.balanceByParticipantId;
     return KeyboardList(
       autofocus: true,
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
-        if (balanceByParticipantId[group.youId] case final yourBalance?)
+        if (group.balanceByParticipantId[group.youId] case final yourBalance?)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: Text(
@@ -52,26 +49,8 @@ class BalancesView extends StatelessWidget {
           ),
         if (group.participants.isEmpty)
           _NoParticipants(onAdd: onAddParticipants),
-        for (final (position, participant) in group.participants.indexed)
-          AmountTile(
-            padding: 16,
-            leading: ParticipantDot(name: participant.name, position: position),
-            title: Text(
-              shownName(participant, group: group, texts: texts),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: participant.id == group.youId
-                ? Text(
-                    participant.name,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                : null,
-            amount: amounts.formatBalance(
-              balanceByParticipantId[participant.id]!,
-            ),
-          ),
+        for (final participant in group.participants)
+          ParticipantBalanceTile(group: group, participant: participant),
         if (group.participants.isNotEmpty)
           SettleUp(group: group, amounts: amounts, onRecord: onRecordRepayment),
         const Divider(indent: 16, endIndent: 16),

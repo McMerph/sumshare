@@ -141,6 +141,94 @@ void main() {
     ]);
   });
 
+  test('an archived group survives a restart', () async {
+    final group = Group.create(id: 1, name: 'Flat')
+        .addParticipant('Alex')
+        .archive(on: CalendarDate(2026, 12, 27))
+        .changeArchiveNote('Sam moved out');
+    await storage.saveGroup(group);
+
+    final saved = (await loadAfterRestart()).single;
+
+    expect(saved.archivedOn, CalendarDate(2026, 12, 27));
+    expect(saved.archiveNote, 'Sam moved out');
+
+    await storage.saveGroup(saved.unarchive());
+
+    final unarchived = (await loadAfterRestart()).single;
+
+    expect(unarchived.isArchived, isFalse);
+    expect(unarchived.archiveNote, isEmpty);
+  });
+
+  group('two groups', () {
+    final old = Group.create(id: 1, name: 'Flat').addParticipant('Alex');
+    final continued = Group.create(id: 2, name: 'Flat').addParticipant('Jo');
+
+    test('are saved together', () async {
+      await storage.saveGroup(old);
+      await storage.saveGroups([
+        continued,
+        old.archive(on: CalendarDate(2026, 12, 27)),
+      ]);
+
+      final groups = await loadAfterRestart();
+
+      expect(groups.map((group) => (group.id, group.isArchived)), [
+        (2, false),
+        (1, true),
+      ]);
+    });
+
+    test('are both left as they were if one cannot be saved', () async {
+      await storage.saveGroup(old);
+      const unknownPayerId = 9;
+      final broken = Group(
+        id: 1,
+        name: 'House',
+        participants: old.participants,
+        expenses: [
+          Expense(
+            id: 1,
+            title: 'Hotel',
+            date: CalendarDate(2026, 12, 25),
+            position: 1,
+            note: '',
+            contributions: const [
+              Contribution(payerId: unknownPayerId, amount: 100),
+            ],
+            shareByParticipantId: const {1: 100},
+            firstForLeftoverId: 1,
+            nextForLeftoverId: 1,
+          ),
+        ],
+      );
+
+      await expectLater(
+        storage.saveGroups([continued, broken]),
+        throwsA(isA<Exception>()),
+      );
+
+      final groups = await loadAfterRestart();
+
+      expect(groups.map((group) => group.name), ['Flat']);
+      expect(groups.single.id, 1);
+    });
+  });
+
+  test('starting balances survive a restart', () async {
+    await storage.saveGroup(
+      Group.create(id: 1, name: 'Flat')
+          .addParticipant('Alex')
+          .addParticipant('Sam')
+          .setStartingBalances({1: 5000, 2: -5000}),
+    );
+
+    final group = (await loadAfterRestart()).single;
+
+    expect(group.balanceByParticipantId, {1: 5000, 2: -5000});
+  });
+
   test('a failed save leaves the saved group as it was', () async {
     await storage.saveGroup(
       Group.create(id: 1, name: 'Road trip').addParticipant('Alex'),
@@ -561,6 +649,39 @@ void main() {
     expect(group.expenses.single.note, 'Two nights');
     expect(group.balanceByParticipantId, {1: 4500, 2: -4500});
     expect(group.repayments, isEmpty);
+  });
+
+  test('a database without starting balances keeps its groups', () async {
+    final file = path.join(folder.path, 'fourth_version.db');
+    final database = SqliteDatabase(path: file);
+    final fourthVersion = SqliteMigrations();
+    migrations.migrations.take(4).forEach(fourthVersion.add);
+    await fourthVersion.migrate(database);
+    await database.execute(
+      "INSERT INTO groups (id, name, currency_code, decimal_places) VALUES (1, 'Road trip', 'USD', 2)",
+    );
+    await database.execute(
+      "INSERT INTO participants (group_id, id, name) VALUES (1, 1, 'Alex'), (1, 2, 'Sam')",
+    );
+    await database.execute(
+      "INSERT INTO expenses VALUES (1, 1, 'Hotel', '2026-12-25', 1, '', 1, 1)",
+    );
+    await database.execute('INSERT INTO contributions VALUES (1, 1, 1, 9000)');
+    await database.execute(
+      'INSERT INTO shares VALUES (1, 1, 1, 4500), (1, 1, 2, 4500)',
+    );
+    await database.execute(
+      "INSERT INTO repayments VALUES (1, 2, 2, 1, 1500, '2026-12-26', 1, 'Cash')",
+    );
+    await database.close();
+
+    final updated = await SqliteStorage.open(file);
+    addTearDown(updated.close);
+    final group = (await updated.loadGroups()).single;
+
+    expect(group.expenses.single.title, 'Hotel');
+    expect(group.repayments.single.note, 'Cash');
+    expect(group.balanceByParticipantId, {1: 3000, 2: -3000});
   });
 
   test(

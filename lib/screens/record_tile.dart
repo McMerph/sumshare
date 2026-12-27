@@ -32,7 +32,7 @@ class RecordTile extends StatelessWidget {
 
   final int indexInDay;
   final int countInDay;
-  final ValueChanged<int> onMove;
+  final ValueChanged<int>? onMove;
   final ValueGetter<bool> canStartDrag;
 
   String _payers(Expense expense, AppLocalizations texts) {
@@ -61,10 +61,10 @@ class RecordTile extends StatelessWidget {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () {
-          if (indexInDay > 0) onMove(indexInDay - 1);
+          if (indexInDay > 0) onMove?.call(indexInDay - 1);
         },
         const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () {
-          if (indexInDay < countInDay - 1) onMove(indexInDay + 1);
+          if (indexInDay < countInDay - 1) onMove?.call(indexInDay + 1);
         },
       },
       child: AmountTile(
@@ -81,7 +81,7 @@ class RecordTile extends StatelessWidget {
           ],
         ),
         amount: amounts.format(record.recordedAmount),
-        handle: countInDay > 1
+        handle: countInDay > 1 && onMove != null
             ? _DragHandle(indexInDay: indexInDay, canStartDrag: canStartDrag)
             : null,
         isSelected: isOpen,

@@ -10,6 +10,7 @@ import '../test/screens/expense_actions.dart';
 import '../test/screens/group_settings_actions.dart';
 import '../test/screens/repayment_actions.dart';
 import '../test/screens/screen_actions.dart';
+import '../test/screens/starting_balances_actions.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +24,17 @@ void main() {
     while (savingForm.evaluate().isNotEmpty) {
       if (waiting.elapsed > const Duration(seconds: 10)) {
         fail('The form was still saving after 10 seconds');
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> waitFor(WidgetTester tester, Finder target) async {
+    final waiting = Stopwatch()..start();
+    while (target.evaluate().isEmpty) {
+      if (waiting.elapsed > const Duration(seconds: 10)) {
+        fail('$target did not appear in 10 seconds');
       }
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -144,4 +156,88 @@ void main() {
     expect(find.text('Summer trip'), findsNothing);
     expect(await storage.loadGroups(), isEmpty);
   });
+  testWidgets(
+    'a group continues without someone, and the old one is archived',
+    (tester) async {
+      final appFolder = await getApplicationSupportDirectory();
+      final folder = await appFolder.createTemp('integration_test');
+      addTearDown(() => folder.delete(recursive: true));
+      final databasePath = path.join(folder.path, 'sumshare.db');
+      var storage = await SqliteStorage.open(databasePath);
+
+      await openAppWith(tester, storage);
+      await tap(tester, 'New group');
+      await tap(tester, 'Add participant');
+      for (final (field, text) in ['Flat', 'Alex', 'Sam', 'Jo'].indexed) {
+        await type(tester, field, text);
+      }
+      await tester.pumpAndSettle();
+      await enter(tester, balanceField('Sam'), '10');
+      await enter(tester, balanceField('Jo'), '40');
+      await tapOn(tester, find.text('Who owes whom'));
+
+      expectStartingBalances({
+        'Alex': 'is owed 50.00',
+        'Sam': 'owes 10.00',
+        'Jo': 'owes 40.00',
+      });
+
+      await tap(tester, 'Create');
+      await waitUntilSaved(tester);
+      await addExpense(tester, 'Groceries', '30', paidBy: 'Sam');
+      await waitUntilSaved(tester);
+      await openTab(tester, 'Balances');
+
+      expectBalances({'You': r'+$40.00', 'Sam': r'+$10.00', 'Jo': r'−$50.00'});
+
+      await openGroupSettings(tester);
+      await tapOn(tester, find.byTooltip('Remove Sam'));
+      await enter(
+        tester,
+        find.widgetWithText(TextField, 'Archive note'),
+        'Sam left',
+      );
+      await tap(tester, 'Continue');
+
+      expectStartingBalances({'Alex': 'is owed 45.00', 'Jo': 'owes 45.00'});
+
+      await tap(tester, 'Create');
+      await waitUntilSaved(tester);
+
+      expectBalances({'You': r'+$45.00', 'Jo': r'−$45.00'});
+
+      await tapOn(tester, find.byType(BackButton));
+
+      expect(find.text('Flat'), findsNWidgets(2));
+
+      await tapOn(tester, find.text('Flat').last);
+
+      expect(find.text('Add expense'), findsNothing);
+
+      await tapOn(tester, find.text('Sam left'));
+      await enter(
+        tester,
+        find.widgetWithText(TextField, 'Archive note'),
+        'Sam moved out',
+      );
+      await tap(tester, 'Save');
+      await waitFor(tester, find.widgetWithText(ListTile, 'Sam moved out'));
+      await storage.close();
+      storage = await SqliteStorage.open(databasePath);
+      addTearDown(storage.close);
+      await openAppWith(tester, storage);
+      await tapOn(tester, find.text('Flat').last);
+
+      expect(find.text('Sam moved out'), findsOne);
+      expectBalances({'You': r'+$40.00', 'Sam': r'+$10.00', 'Jo': r'−$50.00'});
+
+      await tap(tester, 'Unarchive');
+      await waitFor(tester, find.text('Add expense'));
+
+      expect((await storage.loadGroups()).map((group) => group.isArchived), [
+        false,
+        false,
+      ]);
+    },
+  );
 }
