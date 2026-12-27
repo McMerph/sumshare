@@ -4,13 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/group.dart';
 import '../domain/refusal.dart';
 import '../l10n/app_localizations.dart';
+import 'ask_first.dart';
 import 'currency_field.dart';
 import 'currency_panel.dart';
+import 'delete_button.dart';
 import 'form_page.dart';
 import 'save_and_close.dart';
 import 'saved_data.dart';
 import 'typed_participant.dart';
 import 'typed_participant_list.dart';
+
+enum _Problem { notSaved, notDeleted }
 
 class GroupSettingsScreen extends StatefulWidget {
   const GroupSettingsScreen({
@@ -18,11 +22,13 @@ class GroupSettingsScreen extends StatefulWidget {
     required this.savedData,
     required this.groupId,
     this.addsParticipant = false,
+    required this.onDeleted,
   });
 
   final SavedData savedData;
   final int groupId;
   final bool addsParticipant;
+  final VoidCallback onDeleted;
 
   @override
   State<GroupSettingsScreen> createState() => _GroupSettingsScreenState();
@@ -43,7 +49,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   late final List<Object?> _contentAtStart;
   var _isNameMissing = false;
   ParticipantProblem? _participantProblem;
-  var _hasSaveFailed = false;
+  _Problem? _problem;
   var _isSaving = false;
 
   Group get _latestGroup => widget.savedData.groupWithId(widget.groupId);
@@ -86,7 +92,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     change?.call();
     _isNameMissing = false;
     _participantProblem = null;
-    _hasSaveFailed = false;
+    _problem = null;
   });
 
   void _addParticipant() {
@@ -181,9 +187,41 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     );
     if (isSaved || !mounted) return;
     setState(() {
-      _hasSaveFailed = true;
+      _problem = _Problem.notSaved;
       _isSaving = false;
     });
+  }
+
+  Future<void> _delete() async {
+    final texts = AppLocalizations.of(context);
+    final group = _latestGroup;
+    final deletes = await askFirst(
+      context,
+      question: texts.deleteGroupQuestion(group.name),
+      explanation: switch ((group.expenses.length, group.repayments.length)) {
+        (0, 0) => texts.cannotBeUndone,
+        (final expenseCount, 0) => texts.deletesExpenses(expenseCount),
+        (0, final repaymentCount) => texts.deletesRepayments(repaymentCount),
+        (final expenseCount, final repaymentCount) =>
+          texts.deletesExpensesAndRepayments(expenseCount, repaymentCount),
+      },
+      no: texts.cancel,
+      yes: texts.delete,
+    );
+    if (!deletes || !mounted || _isSaving) return;
+    _change();
+    setState(() => _isSaving = true);
+    try {
+      await widget.savedData.deleteGroup(widget.groupId);
+    } on Exception {
+      if (!mounted) return;
+      setState(() {
+        _problem = _Problem.notDeleted;
+        _isSaving = false;
+      });
+      return;
+    }
+    if (mounted) widget.onDeleted();
   }
 
   @override
@@ -196,7 +234,11 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
       isSaving: _isSaving,
       hasChanges: !listEquals(_content, _contentAtStart),
       discardQuestion: texts.discardChanges,
-      problem: _hasSaveFailed ? texts.groupNotSaved : null,
+      problem: switch (_problem) {
+        _Problem.notSaved => texts.groupNotSaved,
+        _Problem.notDeleted => texts.groupNotDeleted,
+        null => null,
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -228,6 +270,8 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
             onRemove: _removeParticipant,
             onYouChanged: (participant) => _change(() => _you = participant),
           ),
+          const SizedBox(height: 16),
+          DeleteButton(label: texts.deleteGroup, onPressed: _delete),
         ],
       ),
     );

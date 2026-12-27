@@ -207,6 +207,18 @@ void main() {
           expect(find.text(longName).hitTestable(), findsOne);
           expect(find.text('New group').hitTestable(), findsOne);
           expect(find.byTooltip('App settings').hitTestable(), findsOne);
+
+          await tap(tester, longName);
+          await openGroupSettings(tester);
+          await tap(tester, 'Delete group');
+
+          expect(find.text('Cancel').hitTestable(), findsOne);
+          expect(find.text('Delete').hitTestable(), findsOne);
+
+          await tap(tester, 'Delete');
+
+          expect(find.text('New group').hitTestable(), findsOne);
+          expect(storage.groups, isEmpty);
         });
       }
     }

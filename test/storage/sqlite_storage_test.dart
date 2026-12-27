@@ -23,6 +23,23 @@ void main() {
     return storage.loadGroups();
   }
 
+  Future<Map<String, List<Map<String, Object?>>>> allRowsByTable() async {
+    final database = SqliteDatabase(
+      path: path.join(folder.path, 'sumshare.db'),
+    );
+    final tables = await database.getAll(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    final rowsByTable = {
+      for (final table in tables)
+        table['name'] as String: await database.getAll(
+          'SELECT * FROM ${table['name']}',
+        ),
+    };
+    await database.close();
+    return rowsByTable;
+  }
+
   setUp(() async {
     folder = await Directory.systemTemp.createTemp('sumshare_test');
     storage = await open();
@@ -328,6 +345,40 @@ void main() {
       );
     });
   });
+
+  test(
+    'deleting a group leaves no trace of it and changes nothing else',
+    () async {
+      Group groupWithEverything(int groupId) =>
+          Group.create(id: groupId, name: 'Trip')
+              .addParticipant('Alex')
+              .addParticipant('Sam')
+              .chooseYou(1)
+              .addExpense(
+                title: 'Hotel',
+                date: CalendarDate(2026, 12, 25),
+                contributions: const [Contribution(payerId: 1, amount: 9000)],
+                sharedByIds: {1, 2},
+              )
+              .addRepayment(
+                fromId: 2,
+                toId: 1,
+                amount: 1000,
+                date: CalendarDate(2026, 12, 25),
+              );
+      await storage.saveLanguage('en');
+      await storage.saveGroup(groupWithEverything(1));
+      await storage.saveGroup(groupWithEverything(3));
+      final rowsWithoutSecondGroup = await allRowsByTable();
+      await storage.saveGroup(groupWithEverything(2));
+
+      await storage.deleteGroup(2);
+      final groups = await loadAfterRestart();
+
+      expect(groups.map((group) => group.id), [3, 1]);
+      expect(await allRowsByTable(), rowsWithoutSecondGroup);
+    },
+  );
 
   test('no language is chosen at first', () async {
     expect(await storage.loadLanguage(), isNull);

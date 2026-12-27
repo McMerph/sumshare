@@ -340,6 +340,35 @@
       "last": { "type": "String" }
     }
   },
+  "deleteGroup": "Delete group",
+  "deleteGroupQuestion": "Delete “{name}”?",
+  "@deleteGroupQuestion": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "deletesExpensesAndRepayments": "{expenseCount, plural, =1{1 expense} other{{expenseCount} expenses}} and {repaymentCount, plural, =1{1 repayment} other{{repaymentCount} repayments}} will be deleted too. This can’t be undone.",
+  "@deletesExpensesAndRepayments": {
+    "placeholders": {
+      "expenseCount": { "type": "int" },
+      "repaymentCount": { "type": "int" }
+    }
+  },
+  "deletesExpenses": "{expenseCount, plural, =1{1 expense} other{{expenseCount} expenses}} will be deleted too. This can’t be undone.",
+  "@deletesExpenses": {
+    "placeholders": {
+      "expenseCount": { "type": "int" }
+    }
+  },
+  "deletesRepayments": "{repaymentCount, plural, =1{1 repayment} other{{repaymentCount} repayments}} will be deleted too. This can’t be undone.",
+  "@deletesRepayments": {
+    "placeholders": {
+      "repaymentCount": { "type": "int" }
+    }
+  },
+  "cannotBeUndone": "This can’t be undone.",
+  "groupDeleted": "Group deleted",
+  "groupNotDeleted": "The group wasn’t deleted. Try again.",
   "languageName": "English",
   "appSettings": "App settings",
   "language": "Language",

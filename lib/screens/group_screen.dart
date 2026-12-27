@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/group.dart';
 import '../domain/group_record.dart';
 import '../domain/suggested_repayments.dart';
 import '../l10n/app_localizations.dart';
@@ -35,8 +36,13 @@ class _GroupScreenState extends State<GroupScreen>
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final _tabs = TabController(length: 2, vsync: this);
+  late var _lastKnownGroup = widget.savedData.groupWithId(widget.groupId);
   Widget? _form;
   int? _openRecordId;
+
+  // After deletion, this page still shows the group while it slides away.
+  Group get _group => _lastKnownGroup =
+      widget.savedData.groupOrNullWithId(widget.groupId) ?? _lastKnownGroup;
 
   @override
   void dispose() {
@@ -73,8 +79,17 @@ class _GroupScreenState extends State<GroupScreen>
         savedData: widget.savedData,
         groupId: widget.groupId,
         addsParticipant: addsParticipant,
+        onDeleted: _leaveDeletedGroup,
       ),
     );
+  }
+
+  void _leaveDeletedGroup() {
+    showMessage(
+      ScaffoldMessenger.of(context),
+      AppLocalizations.of(context).groupDeleted,
+    );
+    Navigator.of(context).pop();
   }
 
   Future<void> _openRecord(GroupRecord record) async {
@@ -129,17 +144,19 @@ class _GroupScreenState extends State<GroupScreen>
     final navigator = Navigator(
       key: _navigatorKey,
       onGenerateRoute: (_) => MaterialPageRoute<void>(
-        builder: (context) => _GroupHome(
-          savedData: widget.savedData,
-          groupId: widget.groupId,
-          tabs: _tabs,
-          onLeave: _leave,
-          onAddExpense: _addExpense,
-          onOpenRecord: _openRecord,
-          onRecordRepayment: _recordRepayment,
-          onMoveRecord: _moveRecord,
-          onOpenSettings: _openSettings,
-          onAddParticipants: () => _openSettings(addsParticipant: true),
+        builder: (context) => ListenableBuilder(
+          listenable: widget.savedData,
+          builder: (context, _) => _GroupHome(
+            group: _group,
+            tabs: _tabs,
+            onLeave: _leave,
+            onAddExpense: _addExpense,
+            onOpenRecord: _openRecord,
+            onRecordRepayment: _recordRepayment,
+            onMoveRecord: _moveRecord,
+            onOpenSettings: _openSettings,
+            onAddParticipants: () => _openSettings(addsParticipant: true),
+          ),
         ),
       ),
     );
@@ -168,7 +185,7 @@ class _GroupScreenState extends State<GroupScreen>
               child: ListenableBuilder(
                 listenable: widget.savedData,
                 builder: (context, _) {
-                  final group = widget.savedData.groupWithId(widget.groupId);
+                  final group = _group;
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -220,8 +237,7 @@ bool _isWide(BuildContext context) =>
 
 class _GroupHome extends StatelessWidget {
   const _GroupHome({
-    required this.savedData,
-    required this.groupId,
+    required this.group,
     required this.tabs,
     required this.onLeave,
     required this.onAddExpense,
@@ -232,8 +248,7 @@ class _GroupHome extends StatelessWidget {
     required this.onAddParticipants,
   });
 
-  final SavedData savedData;
-  final int groupId;
+  final Group group;
   final TabController tabs;
   final VoidCallback onLeave;
   final VoidCallback onAddExpense;
@@ -244,72 +259,68 @@ class _GroupHome extends StatelessWidget {
   final VoidCallback onAddParticipants;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: savedData,
-    builder: (context, _) {
-      final texts = AppLocalizations.of(context);
-      final group = savedData.groupWithId(groupId);
-      final balances = BalancesView(
-        group: group,
-        onRecordRepayment: onRecordRepayment,
-        onAddParticipants: onAddParticipants,
-      );
-      if (_isWide(context)) {
-        return Scaffold(
-          body: SafeArea(
-            minimum: paddingWithoutStatusBar,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: contentWidth),
-                child: balances,
-              ),
-            ),
-          ),
-        );
-      }
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final balances = BalancesView(
+      group: group,
+      onRecordRepayment: onRecordRepayment,
+      onAddParticipants: onAddParticipants,
+    );
+    if (_isWide(context)) {
       return Scaffold(
         body: SafeArea(
           minimum: paddingWithoutStatusBar,
-          child: Column(
-            children: [
-              PageBar(
-                title: group.name,
-                leading: BackButton(onPressed: onLeave),
-                trailing: _SettingsButton(onPressed: onOpenSettings),
-              ),
-              TabBar(
-                controller: tabs,
-                tabs: [
-                  Tab(text: texts.balances),
-                  Tab(text: texts.records),
-                ],
-              ),
-              Expanded(
-                child: TabBarView(
-                  controller: tabs,
-                  children: [
-                    balances,
-                    RecordsView(
-                      group: group,
-                      onOpen: onOpenRecord,
-                      onMove: onMoveRecord,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: contentWidth),
+              child: balances,
+            ),
           ),
         ),
-        bottomNavigationBar: group.participants.isEmpty
-            ? null
-            : SafeArea(
-                top: false,
-                child: _AddExpenseButton(onPressed: onAddExpense),
-              ),
       );
-    },
-  );
+    }
+    return Scaffold(
+      body: SafeArea(
+        minimum: paddingWithoutStatusBar,
+        child: Column(
+          children: [
+            PageBar(
+              title: group.name,
+              leading: BackButton(onPressed: onLeave),
+              trailing: _SettingsButton(onPressed: onOpenSettings),
+            ),
+            TabBar(
+              controller: tabs,
+              tabs: [
+                Tab(text: texts.balances),
+                Tab(text: texts.records),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                controller: tabs,
+                children: [
+                  balances,
+                  RecordsView(
+                    group: group,
+                    onOpen: onOpenRecord,
+                    onMove: onMoveRecord,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: group.participants.isEmpty
+          ? null
+          : SafeArea(
+              top: false,
+              child: _AddExpenseButton(onPressed: onAddExpense),
+            ),
+    );
+  }
 }
 
 class _SettingsButton extends StatelessWidget {

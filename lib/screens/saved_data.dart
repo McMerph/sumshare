@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 
 import '../domain/group.dart';
@@ -19,7 +20,10 @@ class SavedData extends ChangeNotifier {
 
   int get nextGroupId => groups.isEmpty ? 1 : groups.first.id + 1;
 
-  Group groupWithId(int id) => groups.firstWhere((group) => group.id == id);
+  Group groupWithId(int id) => groupOrNullWithId(id)!;
+
+  Group? groupOrNullWithId(int id) =>
+      groups.firstWhereOrNull((group) => group.id == id);
 
   String? get lastYouName => groups
       .map((group) => group.you?.name)
@@ -46,9 +50,16 @@ class SavedData extends ChangeNotifier {
     _show(group);
   });
 
+  Future<void> deleteGroup(int groupId) => _afterOtherSaves(() async {
+    await _storage!.deleteGroup(groupId);
+    groups = List.unmodifiable(groups.where((group) => group.id != groupId));
+    notifyListeners();
+  });
+
   Future<void> moveRecord(int groupId, int recordId, {required int toIndex}) =>
       _afterOtherSaves(() async {
-        final before = groupWithId(groupId);
+        final before = groupOrNullWithId(groupId);
+        if (before == null) return;
         final moved = before.moveRecord(recordId, toIndex: toIndex);
         _show(moved);
         try {

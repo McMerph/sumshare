@@ -10,6 +10,8 @@ abstract interface class Storage {
 
   Future<void> saveGroup(Group group);
 
+  Future<void> deleteGroup(int groupId);
+
   Future<String?> loadLanguage();
 
   Future<void> saveLanguage(String? language);
