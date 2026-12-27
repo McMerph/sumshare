@@ -230,7 +230,10 @@ void main() {
       storage.groups = [Group.create(id: 1, name: 'Road trip')];
       await openGroup(tester);
 
-      expect(find.text('No participants yet'), findsOne);
+      expect(
+        find.text('Add participants to start sharing expenses.'),
+        findsOne,
+      );
       expect(find.text('Add expense'), findsNothing);
     });
 

@@ -100,14 +100,25 @@ void main() {
     final group = Group.create(
       id: 1,
       name: 'Road trip',
-    ).addParticipant('Alex').addParticipant('Sam');
+    ).addParticipant('Alex').addParticipant('Sam').chooseYou(2);
     await storage.saveGroup(group);
-    await storage.saveGroup(group.deleteParticipant(1).addParticipant('Jo'));
+    await storage.saveGroup(
+      group
+          .rename('Summer trip')
+          .changeCurrency((code: 'JPY', decimalPlaces: 0))
+          .chooseYou(null)
+          .deleteParticipant(1)
+          .renameParticipants({2: 'Samuel'})
+          .addParticipant('Jo'),
+    );
 
     final saved = (await loadAfterRestart()).single;
 
+    expect(saved.name, 'Summer trip');
+    expect(saved.currency, (code: 'JPY', decimalPlaces: 0));
+    expect(saved.youId, isNull);
     expect(saved.participants.map((participant) => participant.name), [
-      'Sam',
+      'Samuel',
       'Jo',
     ]);
   });

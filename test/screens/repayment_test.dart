@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -569,6 +571,25 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
 
     expectBalances({'You': r'+$40.00', 'Sam': r'$0.00', 'Jo': r'−$40.00'});
+  });
+
+  testOnChristmas('the keyboard cannot open a list while saving', (
+    tester,
+  ) async {
+    final saving = Completer<void>();
+    await openGroup(tester, roadTrip());
+    await tapOn(tester, recordButtonFor(r'Jo pays you $40.00'));
+    await tabTo(tester, participantField('From'));
+    storage.saveDelay = saving.future;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await press(tester, LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await press(tester, LogicalKeyboardKey.space);
+    saving.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('New repayment'), findsNothing);
+    expect(savedRepayment().amount, 4000);
   });
 
   testOnChristmas('a suggestion can be saved right away with the keyboard', (

@@ -7,27 +7,22 @@ import '../currencies/currency_data.dart';
 import '../domain/group_currency.dart';
 import '../l10n/app_localizations.dart';
 import 'choice_tile.dart';
+import 'region_currency.dart';
 import 'theme.dart';
 
 Future<GroupCurrency?> showCurrencyPanel(
   BuildContext context, {
   required String? chosenCode,
-  required Currency? regionCurrency,
 }) => showDialog<GroupCurrency>(
   context: context,
   useSafeArea: false,
-  builder: (context) =>
-      _CurrencyPanel(chosenCode: chosenCode, regionCurrency: regionCurrency),
+  builder: (context) => _CurrencyPanel(chosenCode: chosenCode),
 );
 
 class _CurrencyPanel extends StatefulWidget {
-  const _CurrencyPanel({
-    required this.chosenCode,
-    required this.regionCurrency,
-  });
+  const _CurrencyPanel({required this.chosenCode});
 
   final String? chosenCode;
-  final Currency? regionCurrency;
 
   @override
   State<_CurrencyPanel> createState() => _CurrencyPanelState();
@@ -59,7 +54,7 @@ class _CurrencyPanelState extends State<_CurrencyPanel> {
       currency.nameIn(language),
     ];
 
-    final region = widget.regionCurrency;
+    final region = regionCurrency;
     final found =
         currencies.where((currency) => matches(detailsOf(currency))).toList()
           ..sort(

@@ -16,10 +16,12 @@ class BalancesView extends StatelessWidget {
     super.key,
     required this.group,
     required this.onRecordRepayment,
+    required this.onAddParticipants,
   });
 
   final Group group;
   final ValueChanged<SuggestedRepayment?> onRecordRepayment;
+  final VoidCallback onAddParticipants;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +51,7 @@ class BalancesView extends StatelessWidget {
             ),
           ),
         if (group.participants.isEmpty)
-          ListTile(title: Text(texts.noParticipants)),
+          _NoParticipants(onAdd: onAddParticipants),
         for (final (position, participant) in group.participants.indexed)
           AmountTile(
             padding: 16,
@@ -83,6 +85,34 @@ class BalancesView extends StatelessWidget {
           trailing: currency == null ? null : Text(currency.symbolAndCode),
         ),
       ],
+    );
+  }
+}
+
+class _NoParticipants extends StatelessWidget {
+  const _NoParticipants({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          Text(
+            texts.addParticipantsToStart,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 16,
+            ),
+          ),
+          FilledButton(onPressed: onAdd, child: Text(texts.addParticipants)),
+        ],
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import 'balances_view.dart';
 import 'closes_with_escape.dart';
 import 'expense_screen.dart';
+import 'group_settings_screen.dart';
 import 'page_bar.dart';
 import 'records_view.dart';
 import 'repayment_screen.dart';
@@ -64,6 +65,17 @@ class _GroupScreenState extends State<GroupScreen>
       suggestion: suggestion,
     ),
   );
+
+  Future<void> _openSettings({bool addsParticipant = false}) async {
+    if (!await _closeForm()) return;
+    await _openForm(
+      GroupSettingsScreen(
+        savedData: widget.savedData,
+        groupId: widget.groupId,
+        addsParticipant: addsParticipant,
+      ),
+    );
+  }
 
   Future<void> _openRecord(GroupRecord record) async {
     if (_openRecordId == record.id) return;
@@ -126,6 +138,8 @@ class _GroupScreenState extends State<GroupScreen>
           onOpenRecord: _openRecord,
           onRecordRepayment: _recordRepayment,
           onMoveRecord: _moveRecord,
+          onOpenSettings: _openSettings,
+          onAddParticipants: () => _openSettings(addsParticipant: true),
         ),
       ),
     );
@@ -161,6 +175,11 @@ class _GroupScreenState extends State<GroupScreen>
                       PageBar(
                         title: group.name,
                         leading: BackButton(onPressed: _leave),
+                        trailing: _SettingsButton(
+                          onPressed: _form is GroupSettingsScreen
+                              ? null
+                              : _openSettings,
+                        ),
                       ),
                       Expanded(
                         child: RecordsView(
@@ -209,6 +228,8 @@ class _GroupHome extends StatelessWidget {
     required this.onOpenRecord,
     required this.onRecordRepayment,
     required this.onMoveRecord,
+    required this.onOpenSettings,
+    required this.onAddParticipants,
   });
 
   final SavedData savedData;
@@ -219,6 +240,8 @@ class _GroupHome extends StatelessWidget {
   final ValueChanged<GroupRecord> onOpenRecord;
   final ValueChanged<SuggestedRepayment?> onRecordRepayment;
   final void Function(int recordId, int toIndex) onMoveRecord;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onAddParticipants;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -229,6 +252,7 @@ class _GroupHome extends StatelessWidget {
       final balances = BalancesView(
         group: group,
         onRecordRepayment: onRecordRepayment,
+        onAddParticipants: onAddParticipants,
       );
       if (_isWide(context)) {
         return Scaffold(
@@ -252,6 +276,7 @@ class _GroupHome extends StatelessWidget {
               PageBar(
                 title: group.name,
                 leading: BackButton(onPressed: onLeave),
+                trailing: _SettingsButton(onPressed: onOpenSettings),
               ),
               TabBar(
                 controller: tabs,
@@ -284,6 +309,19 @@ class _GroupHome extends StatelessWidget {
               ),
       );
     },
+  );
+}
+
+class _SettingsButton extends StatelessWidget {
+  const _SettingsButton({required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    onPressed: onPressed,
+    tooltip: AppLocalizations.of(context).groupSettings,
+    icon: const Icon(Icons.settings_outlined),
   );
 }
 

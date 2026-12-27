@@ -58,6 +58,11 @@ class Group {
 
   List<GroupRecord> get _records => [...expenses, ...repayments];
 
+  bool get hasRecords => _records.isNotEmpty;
+
+  bool isInRecords(int participantId) =>
+      _records.any((record) => record.involves(participantId));
+
   Expense expenseWithId(int id) => _withId(id, expenses);
 
   Repayment repaymentWithId(int id) => _withId(id, repayments);
@@ -122,39 +127,78 @@ class Group {
     return null;
   }
 
+  Group rename(String name) => _copy(name: _requireName(name));
+
+  Group changeCurrency(GroupCurrency currency) {
+    if (hasRecords && currency != this.currency) {
+      throw const ChangeRefusedException(RefusalReason.currencyInUse);
+    }
+    return _copy(currency: currency);
+  }
+
   Group addParticipant(String name) => _copy(
     participants: [
       ...participants,
-      Participant(id: _nextId(_participantIds), name: _availableName(name)),
+      Participant(
+        id: _nextId(_participantIds),
+        name: _requireFreeName(
+          name,
+          takenNames: participants.map((participant) => participant.name),
+        ),
+      ),
     ],
   );
 
-  Group chooseYou(int participantId) {
-    _requireParticipants([participantId]);
-    return _copy(youId: participantId);
+  Group chooseYou(int? participantId) {
+    if (participantId != null) _requireParticipants([participantId]);
+    return _copy(you: (id: participantId));
   }
 
-  Group renameParticipant(int id, String name) {
-    _requireParticipants([id]);
-    final newName = _availableName(name, renamedId: id);
+  Group renameParticipants(Map<int, String> nameById) {
+    _requireParticipants(nameById.keys);
+    final newNameById = {
+      for (final participant in participants)
+        if (!nameById.containsKey(participant.id))
+          participant.id: participant.name,
+    };
+    for (final MapEntry(key: id, value: name) in nameById.entries) {
+      newNameById[id] = _requireFreeName(
+        name,
+        takenNames: newNameById.values,
+        participantId: id,
+      );
+    }
     return _copy(
       participants: [
         for (final participant in participants)
-          participant.id == id
-              ? Participant(id: id, name: newName)
-              : participant,
+          Participant(id: participant.id, name: newNameById[participant.id]!),
       ],
     );
   }
 
+  Group keepParticipants(Map<int, String> nameById) {
+    _requireParticipants(nameById.keys);
+    var group = this;
+    for (final participant in participants) {
+      if (!nameById.containsKey(participant.id)) {
+        group = group.deleteParticipant(participant.id);
+      }
+    }
+    return group.renameParticipants({
+      for (final Participant(:id, :name) in group.participants)
+        if (nameById[id] case final newName? when newName != name) id: newName,
+    });
+  }
+
   Group deleteParticipant(int id) {
     _requireParticipants([id]);
-    if (_records.any((record) => record.involves(id))) {
+    if (isInRecords(id)) {
       throw const ChangeRefusedException(RefusalReason.participantInUse);
     }
     final successorId = idAfter(id, _participantIds);
     int passOn(int turnId) => turnId == id ? successorId : turnId;
     return _copy(
+      you: (id: youId == id ? null : youId),
       participants: participants
           .where((participant) => participant.id != id)
           .toList(),
@@ -427,21 +471,31 @@ class Group {
     _requireParticipants(ids);
   }
 
-  String _availableName(String name, {int? renamedId}) {
-    final trimmed = _requireName(name);
-    final taken = participants.any(
-      (participant) =>
-          participant.id != renamedId &&
-          participant.name.toLowerCase() == trimmed.toLowerCase(),
+  static String _requireFreeName(
+    String name, {
+    required Iterable<String> takenNames,
+    int? participantId,
+  }) {
+    final trimmed = _requireName(name, participantId: participantId);
+    final isTaken = takenNames.any(
+      (taken) => taken.toLowerCase() == trimmed.toLowerCase(),
     );
-    if (taken) throw const ChangeRefusedException(RefusalReason.nameTaken);
+    if (isTaken) {
+      throw ChangeRefusedException(
+        RefusalReason.nameTaken,
+        participantId: participantId,
+      );
+    }
     return trimmed;
   }
 
-  static String _requireName(String name) {
+  static String _requireName(String name, {int? participantId}) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      throw const ChangeRefusedException(RefusalReason.nameEmpty);
+      throw ChangeRefusedException(
+        RefusalReason.nameEmpty,
+        participantId: participantId,
+      );
     }
     return trimmed;
   }
@@ -471,15 +525,17 @@ class Group {
   static int _nextId(Iterable<int> ids) => ids.fold(0, max) + 1;
 
   Group _copy({
-    int? youId,
+    String? name,
+    GroupCurrency? currency,
+    ({int? id})? you,
     List<Participant>? participants,
     List<Expense>? expenses,
     List<Repayment>? repayments,
   }) => Group(
     id: id,
-    name: name,
-    currency: currency,
-    youId: youId ?? this.youId,
+    name: name ?? this.name,
+    currency: currency ?? this.currency,
+    youId: you == null ? youId : you.id,
     participants: List.unmodifiable(participants ?? this.participants),
     expenses: List.unmodifiable(expenses ?? this.expenses),
     repayments: List.unmodifiable(repayments ?? this.repayments),

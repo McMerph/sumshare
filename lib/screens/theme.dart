@@ -98,6 +98,23 @@ ThemeData _theme(ColorScheme colors) {
       style: ButtonStyle(side: focusRing, shape: buttonShape),
     ),
     iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: focusRing)),
+    chipTheme: ChipThemeData(
+      selectedColor: colors.primary,
+      checkmarkColor: colors.onPrimary,
+      side: WidgetStateBorderSide.resolveWith((states) {
+        final isSelected = states.contains(WidgetState.selected);
+        if (states.contains(WidgetState.focused)) {
+          return BorderSide(
+            color: isSelected ? colors.outline : colors.secondary,
+            width: 2,
+          );
+        }
+        return BorderSide(
+          color: isSelected ? colors.primary : colors.outlineVariant,
+        );
+      }),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: colors.surfaceContainerHighest,
@@ -106,7 +123,8 @@ ThemeData _theme(ColorScheme colors) {
       focusedBorder: focusedField,
       errorBorder: wrongField,
       focusedErrorBorder: wrongField,
-      errorMaxLines: 3,
+      errorMaxLines: 20,
+      helperMaxLines: 20,
     ),
   );
 }
