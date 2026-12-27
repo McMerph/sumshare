@@ -225,7 +225,7 @@ void main() {
       await tap(tester, 'Create');
 
       expect(find.text('XYZ'), findsOne);
-      expect(storage.groups.single.currency, (code: 'XYZ', decimalPlaces: 2));
+      expect(storage.groups.single.currency, (code: 'XYZ', decimalPlaces: 0));
     });
 
     testWidgets('that is not listed has up to 10 characters', (tester) async {

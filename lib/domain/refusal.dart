@@ -8,7 +8,8 @@ enum RefusalReason {
   amountNotPositive,
   unknownParticipant,
   participantInUse,
-  currencyInUse,
+  rateNotPositive,
+  amountTooLarge,
   repaidThemselves,
   unknownRecord,
 }

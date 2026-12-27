@@ -29,6 +29,8 @@ When you type an amount, SumShare is less strict. `12.50` and `12,50` both mean 
 
 If your language and region settings name different countries, SumShare may use the one from the language. For example, with “English (United States)” you may see `$1,234.50` even if your region is Germany.
 
+If your currency isn’t in the list, you can type your own name or symbol for it, such as `XYZ`. It has no minor units, such as cents, so its amounts are always whole numbers, like `XYZ 1,050`.
+
 ## Free app and optional cloud sync
 
 The **free, open-source app** will let you create groups, record expenses, split costs, and track repayments on your device. You won’t need an account or a subscription to use it offline.

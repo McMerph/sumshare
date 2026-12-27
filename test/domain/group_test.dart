@@ -1,5 +1,7 @@
+import 'package:collection/collection.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sumshare/domain/calendar_date.dart';
+import 'package:sumshare/domain/conversion_rate.dart';
 import 'package:sumshare/domain/group.dart';
 import 'package:sumshare/domain/group_currency.dart';
 import 'package:sumshare/domain/group_record.dart';
@@ -10,9 +12,18 @@ const everyoneIds = {alexId, samId, joId};
 final friday = CalendarDate(2026, 12, 25);
 final thursday = CalendarDate(2026, 12, 24);
 
-Group friends() => Group.create(
+const dollars = (code: 'USD', decimalPlaces: 2);
+const euros = (code: 'EUR', decimalPlaces: 2);
+const yen = (code: 'JPY', decimalPlaces: 0);
+const dinars = (code: 'KWD', decimalPlaces: 3);
+
+ConversionRate rateOf(int numerator, [int denominator = 1]) =>
+    ConversionRate(BigInt.from(numerator), BigInt.from(denominator));
+
+Group friends({GroupCurrency currency = noCurrency}) => Group.create(
   id: 1,
   name: 'Road trip',
+  currency: currency,
 ).addParticipant('Alex').addParticipant('Sam').addParticipant('Jo');
 
 Matcher isRefused(RefusalReason reason, {int? participantId}) => throwsA(
@@ -153,30 +164,329 @@ void main() {
       expect(() => roadTrip().rename('  '), isRefused(RefusalReason.nameEmpty));
     });
 
-    test('gives it another currency while it has no records', () {
-      const yen = (code: 'JPY', decimalPlaces: 0);
-
+    test('gives it another currency', () {
       expect(friends().hasRecords, isFalse);
       expect(friends().changeCurrency(yen).currency, yen);
     });
+  });
 
-    test('keeps the currency once it has an expense or a repayment', () {
-      const yen = (code: 'JPY', decimalPlaces: 0);
-      final withExpense = friends().spend('Hotel', {alexId: 9000});
-      final withRepayment = friends().repay(
-        fromId: joId,
-        toId: samId,
-        amount: 100,
+  group('changing the currency of a group with records', () {
+    test('converts and splits its expenses at the rate', () {
+      final group = friends(currency: dollars)
+          .spend('Taxi', {alexId: 1050})
+          .changeCurrency(yen, rate: rateOf(150));
+
+      expect(group.currency, yen);
+      expect(group.expenses.single.total, 1575);
+      expect(group.expenses.single.shareByParticipantId, {
+        alexId: 525,
+        samId: 525,
+        joId: 525,
+      });
+    });
+
+    test('at a rate of 1 follows the number of decimal places', () {
+      final lunch = friends(currency: yen)
+          .spend('Lunch', {alexId: 1000})
+          .changeCurrency(dollars);
+      final taxi = friends(currency: dollars)
+          .spend('Taxi', {alexId: 1050})
+          .changeCurrency(yen);
+
+      expect(lunch.expenses.single.total, 100000);
+      expect(lunch.expenses.single.shareByParticipantId, {
+        alexId: 33334,
+        samId: 33333,
+        joId: 33333,
+      });
+      expect(taxi.expenses.single.total, 11);
+      expect(taxi.expenses.single.shareByParticipantId, {
+        alexId: 4,
+        samId: 4,
+        joId: 3,
+      });
+    });
+
+    test('at a rate of 1 keeps every amount and saved share if the decimal '
+        'places are the same', () {
+      final withoutLunch = fourMeals().deleteExpense(2);
+
+      for (final rate in [rateOf(1), rateOf(100, 100)]) {
+        final group = withoutLunch.changeCurrency(euros, rate: rate);
+
+        expect(group.currency, euros);
+        expect(group.expenses.map((expense) => expense.shareByParticipantId), [
+          {alexId: 334, samId: 333, joId: 333},
+          {alexId: 251, samId: 250},
+          {alexId: 333, samId: 334, joId: 333},
+        ]);
+      }
+    });
+
+    test('keeps every number and saved share if a cent becomes one unit', () {
+      final before = fourMeals().deleteExpense(2);
+      final unlisted = before.changeCurrency(
+        unlistedCurrency('XYZ'),
+        rate: rateOf(100),
       );
+      final back = unlisted.changeCurrency(noCurrency, rate: rateOf(1, 100));
+
+      for (final group in [unlisted, back]) {
+        expect(group.expenses.map((expense) => expense.shareByParticipantId), [
+          {alexId: 334, samId: 333, joId: 333},
+          {alexId: 251, samId: 250},
+          {alexId: 333, samId: 334, joId: 333},
+        ]);
+      }
+      expect(unlisted.currency, (code: 'XYZ', decimalPlaces: 0));
+      expect(back.currency, noCurrency);
+    });
+
+    test('is exact only if every amount and share keeps its value', () {
+      final taxi = friends(currency: dollars).spend('Taxi', {alexId: 1050});
+      final lunch = friends(currency: yen).spend('Lunch', {alexId: 1000});
+      final twoPayers = friends(currency: dollars)
+          .spend('Hotel', {alexId: 1050, samId: 1050});
+      Group repaid(int amount) =>
+          friends(currency: dollars)
+              .repay(fromId: samId, toId: alexId, amount: amount);
+
+      expect(taxi.convertsExactly(yen, rateOf(150)), isTrue);
+      expect(taxi.convertsExactly(euros, rateOf(92, 100)), isTrue);
+      expect(taxi.convertsExactly(unlistedCurrency('XYZ'), rateOf(3)), isFalse);
+      expect(lunch.convertsExactly(unlistedCurrency('XYZ'), rateOf(1)), isTrue);
+      expect(lunch.convertsExactly(dollars, rateOf(1)), isFalse);
+      expect(twoPayers.convertsExactly(yen, rateOf(1)), isFalse);
+      expect(repaid(200).convertsExactly(yen, rateOf(1)), isTrue);
+      expect(repaid(250).convertsExactly(yen, rateOf(1)), isFalse);
+      expect(repaid(1).convertsExactly(yen, rateOf(1)), isFalse);
+    });
+
+    test('keeps the numbers only at a rate of 1 and with the same decimal '
+        'places', () {
+      final group = friends(currency: dollars);
+
+      expect(group.keepsNumbersIn(euros, rateOf(1)), isTrue);
+      expect(group.keepsNumbersIn(euros, rateOf(100, 100)), isTrue);
+      expect(group.keepsNumbersIn(euros, rateOf(92, 100)), isFalse);
+      expect(group.keepsNumbersIn(yen, rateOf(1)), isFalse);
+      expect(group.keepsNumbersIn(yen, rateOf(100)), isFalse);
+    });
+
+    test('converts at a rate that has no exact decimal', () {
+      final group = friends()
+          .spend('Hotel', {alexId: 9000})
+          .repay(fromId: samId, toId: alexId, amount: 1000)
+          .changeCurrency(dollars, rate: rateOf(1, 3));
+
+      expect(group.expenses.single.total, 3000);
+      expect(group.repayments.single.amount, 333);
+    });
+
+    test('works from and to no currency and an unlisted one', () {
+      final group = friends(currency: yen)
+          .spend('Hotel', {alexId: 9000})
+          .changeCurrency(noCurrency, rate: rateOf(1, 100))
+          .changeCurrency(unlistedCurrency('XYZ'), rate: rateOf(2));
+
+      expect(group.currency, (code: 'XYZ', decimalPlaces: 0));
+      expect(group.expenses.single.total, 180);
+      expect(
+        group.changeCurrency(yen, rate: rateOf(50)).expenses.single.total,
+        9000,
+      );
+    });
+
+    test('rounds each contribution and repayment once, and halves up', () {
+      final group = friends(currency: dollars)
+          .spend('Hotel', {alexId: 1050, samId: 1050, joId: 1049})
+          .repay(fromId: joId, toId: samId, amount: 250)
+          .repay(fromId: joId, toId: samId, amount: 249)
+          .changeCurrency(yen);
+
+      expect(
+        group.expenses.single.contributions.map(
+          (contribution) => contribution.amount,
+        ),
+        [11, 11, 10],
+      );
+      expect(group.repayments.map((repayment) => repayment.amount), [3, 2]);
+    });
+
+    test('never turns an amount into zero', () {
+      final group = friends(currency: dollars)
+          .spend('Gum', {alexId: 1, samId: 1})
+          .repay(fromId: joId, toId: samId, amount: 1)
+          .changeCurrency(yen, rate: rateOf(1, 1000));
+
+      expect(group.expenses.single.total, 2);
+      expect(group.repayments.single.amount, 1);
+    });
+
+    test('takes turns for leftovers again, in the order of adding', () {
+      final group = friends(currency: dollars)
+          .spend('Breakfast', {alexId: 999})
+          .spend('Lunch', {alexId: 999})
+          .spend('Dinner', {alexId: 999})
+          .moveRecord(1, toIndex: 0)
+          .changeCurrency(yen)
+          .spend('Coffee', {alexId: 10});
+
+      expect(group.expenses.map((expense) => expense.shareByParticipantId), [
+        {alexId: 4, samId: 3, joId: 3},
+        {alexId: 3, samId: 4, joId: 3},
+        {alexId: 3, samId: 3, joId: 4},
+        {alexId: 4, samId: 3, joId: 3},
+      ]);
+    });
+
+    test('starts the turns with who was first for the oldest expense', () {
+      final group = friends(currency: dollars)
+          .spend('Breakfast', {alexId: 1000})
+          .spend('Lunch', {alexId: 1000})
+          .spend('Dinner', {alexId: 1000})
+          .deleteExpense(1)
+          .changeCurrency(yen);
+
+      expect(group.expenses.map((expense) => expense.shareByParticipantId), [
+        {alexId: 3, samId: 4, joId: 3},
+        {alexId: 3, samId: 3, joId: 4},
+      ]);
+    });
+
+    test('keeps everything else about the group and its records', () {
+      final group = friends(currency: dollars)
+          .chooseYou(samId)
+          .addExpense(
+            title: r'Taxi for $10',
+            date: thursday,
+            note: r'Sam paid $5 cash',
+            contributions: const [Contribution(payerId: joId, amount: 1000)],
+            sharedByIds: {alexId, joId},
+          )
+          .spend('Hotel', {alexId: 9000})
+          .repay(
+            fromId: samId,
+            toId: alexId,
+            amount: 1000,
+            note: r'$10 at the airport',
+          )
+          .moveRecord(3, toIndex: 1)
+          .changeCurrency(yen, rate: rateOf(150));
+      final taxi = group.expenseWithId(1);
+      final repayment = group.repaymentWithId(3);
+
+      expect(group.name, 'Road trip');
+      expect(group.youId, samId);
+      expect(group.namesInOrder, ['Alex', 'Sam', 'Jo']);
+      expect(group.labelsNewestFirst, [
+        'Hotel',
+        r'$10 at the airport',
+        r'Taxi for $10',
+      ]);
+      expect(taxi.date, thursday);
+      expect(taxi.note, r'Sam paid $5 cash');
+      expect(taxi.contributions.single.payerId, joId);
+      expect(taxi.shareByParticipantId, {alexId: 750, joId: 750});
+      expect(repayment.date, friday);
+      expect((repayment.fromId, repayment.toId), (samId, alexId));
+      expect(repayment.amount, 1500);
+    });
+
+    test('always leaves balances that add up to zero', () {
+      final messy = fourFriends()
+          .spend('Gum', {alexId: 1, samId: 3}, {joId, kimId})
+          .spend('Dinner', {samId: 3333, kimId: 6667}, {alexId, joId, kimId})
+          .repay(fromId: joId, toId: alexId, amount: 1234)
+          .repay(fromId: kimId, toId: samId, amount: 1);
+
+      for (final currency in [yen, dollars, dinars]) {
+        for (final rate in [
+          rateOf(1),
+          rateOf(15037, 100),
+          rateOf(100, 15037),
+          rateOf(92, 100),
+          rateOf(1, 7),
+          rateOf(1, 1000000),
+          rateOf(25000),
+        ]) {
+          final group = messy.changeCurrency(currency, rate: rate);
+          final reason = '$currency at ${rate.numerator}/${rate.denominator}';
+
+          expect(group.balanceByParticipantId.values.sum, 0, reason: reason);
+          for (final expense in group.expenses) {
+            expect(
+              expense.shareByParticipantId.values.sum,
+              expense.total,
+              reason: reason,
+            );
+            expect(
+              expense.contributions.map((contribution) => contribution.amount),
+              everyElement(isPositive),
+              reason: reason,
+            );
+          }
+          expect(
+            group.repayments.map((repayment) => repayment.amount),
+            everyElement(isPositive),
+            reason: reason,
+          );
+        }
+      }
+    });
+
+    test('needs a rate above zero', () {
+      for (final rate in [rateOf(0), rateOf(-5), rateOf(1, 0)]) {
+        expect(
+          () => roadTrip().changeCurrency(yen, rate: rate),
+          isRefused(RefusalReason.rateNotPositive),
+        );
+      }
+    });
+
+    test('is refused if an amount would get more than 12 whole digits', () {
+      final withExpense = friends(currency: dollars)
+          .spend('Island', {alexId: 99999999999999});
+      final withRepayment = friends(currency: dollars)
+          .repay(fromId: samId, toId: alexId, amount: 99999999999999);
 
       for (final group in [withExpense, withRepayment]) {
-        expect(group.hasRecords, isTrue);
         expect(
           () => group.changeCurrency(yen),
-          isRefused(RefusalReason.currencyInUse),
+          isRefused(RefusalReason.amountTooLarge),
         );
-        expect(group.changeCurrency(noCurrency).currency, noCurrency);
+        expect(
+          () => group.changeCurrency(dollars, rate: rateOf(1000000000000)),
+          isRefused(RefusalReason.amountTooLarge),
+        );
+        expect(
+          () =>
+              group.changeCurrency(unlistedCurrency('XYZ'), rate: rateOf(100)),
+          isRefused(RefusalReason.amountTooLarge),
+        );
       }
+      expect(
+        withExpense
+            .changeCurrency(dinars, rate: rateOf(1, 10))
+            .expenses
+            .single
+            .total,
+        99999999999999,
+      );
+    });
+
+    test('keeps large amounts exact', () {
+      final group = friends(currency: dollars)
+          .spend('Island', {alexId: 99999999999999})
+          .changeCurrency(
+            dollars,
+            rate: ConversionRate(
+              BigInt.parse('99999999999999999999'),
+              BigInt.parse('300000000000000000000'),
+            ),
+          );
+
+      expect(group.expenses.single.total, 33333333333333);
     });
   });
 

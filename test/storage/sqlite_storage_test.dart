@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqlite_async/sqlite_async.dart';
 import 'package:sumshare/domain/calendar_date.dart';
+import 'package:sumshare/domain/conversion_rate.dart';
 import 'package:sumshare/domain/group_record.dart';
 import 'package:sumshare/domain/group.dart';
 import 'package:sumshare/storage/migrations.dart';
@@ -379,6 +380,87 @@ void main() {
       expect(await allRowsByTable(), rowsWithoutSecondGroup);
     },
   );
+
+  group('changing the currency', () {
+    const dollars = (code: 'USD', decimalPlaces: 2);
+    const yen = (code: 'JPY', decimalPlaces: 0);
+    final rate = ConversionRate(BigInt.from(150), BigInt.one);
+
+    Group trip(int id) => Group.create(id: id, name: 'Trip', currency: dollars)
+        .addParticipant('Alex')
+        .addParticipant('Sam')
+        .addParticipant('Jo')
+        .chooseYou(1)
+        .addExpense(
+          title: 'Taxi',
+          date: CalendarDate(2026, 12, 25),
+          contributions: const [
+            Contribution(payerId: 1, amount: 1000),
+            Contribution(payerId: 2, amount: 51),
+          ],
+          sharedByIds: {1, 2, 3},
+        )
+        .addRepayment(
+          fromId: 3,
+          toId: 1,
+          amount: 200,
+          date: CalendarDate(2026, 12, 25),
+        );
+
+    test(
+      'survives a restart and leaves the other groups as they were',
+      () async {
+        await storage.saveGroup(trip(1));
+        await storage.saveGroup(trip(3));
+        final rowsOfOthers = await allRowsByTable();
+        await storage.saveGroup(trip(2));
+
+        await storage.saveGroup(trip(2).changeCurrency(yen, rate: rate));
+        final converted = (await loadAfterRestart())[1];
+
+        expect(converted.currency, yen);
+        expect(
+          converted.expenses.single.contributions.map(
+            (contribution) => contribution.amount,
+          ),
+          [1500, 77],
+        );
+        expect(converted.expenses.single.shareByParticipantId, {
+          1: 526,
+          2: 526,
+          3: 525,
+        });
+        expect(converted.repayments.single.amount, 300);
+        expect(converted.balanceByParticipantId, {1: 674, 2: -449, 3: -225});
+
+        await storage.deleteGroup(2);
+
+        expect(await allRowsByTable(), rowsOfOthers);
+      },
+    );
+
+    test('changes nothing if the last amount can not be saved', () async {
+      await storage.saveGroup(trip(1));
+      await storage.saveGroup(trip(2));
+      final database = SqliteDatabase(
+        path: path.join(folder.path, 'sumshare.db'),
+      );
+      await database.execute('''
+        CREATE TRIGGER broken BEFORE INSERT ON repayments
+        BEGIN SELECT RAISE(ABORT, 'broken'); END
+      ''');
+      await database.close();
+      final rowsBefore = await allRowsByTable();
+
+      await expectLater(
+        storage.saveGroup(trip(1).changeCurrency(yen, rate: rate)),
+        throwsException,
+      );
+      await loadAfterRestart();
+
+      expect(await allRowsByTable(), rowsBefore);
+    });
+  });
 
   test('no language is chosen at first', () async {
     expect(await storage.loadLanguage(), isNull);

@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/group.dart';
 import '../domain/refusal.dart';
 import '../l10n/app_localizations.dart';
+import 'amount_format.dart';
 import 'ask_first.dart';
+import 'conversion_examples.dart';
+import 'conversion_rate_field.dart';
 import 'currency_field.dart';
 import 'currency_panel.dart';
 import 'delete_button.dart';
@@ -13,6 +16,7 @@ import 'save_and_close.dart';
 import 'saved_data.dart';
 import 'typed_participant.dart';
 import 'typed_participant_list.dart';
+import 'typed_rate.dart';
 
 enum _Problem { notSaved, notDeleted }
 
@@ -40,6 +44,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   late final _name = TextEditingController(text: _groupAtStart.name);
   final _nameFocus = FocusNode();
   late var _currency = _groupAtStart.currency;
+  final _rate = TypedRate();
   late final _participants = [
     for (final participant in _groupAtStart.participants)
       TypedParticipant(savedId: participant.id, name: participant.name),
@@ -48,6 +53,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
 
   late final List<Object?> _contentAtStart;
   var _isNameMissing = false;
+  RefusalReason? _rateProblem;
   ParticipantProblem? _participantProblem;
   _Problem? _problem;
   var _isSaving = false;
@@ -76,6 +82,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   void dispose() {
     _name.dispose();
     _nameFocus.dispose();
+    _rate.dispose();
     for (final participant in _participants) {
       participant.dispose();
     }
@@ -85,6 +92,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   void _change([VoidCallback? change]) => setState(() {
     change?.call();
     _isNameMissing = false;
+    _rateProblem = null;
     _participantProblem = null;
     _problem = null;
   });
@@ -117,16 +125,74 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   Future<void> _chooseCurrency() async {
     if (_isSaving) return;
     final choice = await showCurrencyPanel(context, chosenCode: _currency.code);
-    if (choice != null && mounted) _change(() => _currency = choice);
+    if (choice == null || choice.code == _currency.code || !mounted) return;
+    final saved = _groupAtStart.currency;
+    _change(() {
+      _currency = choice.code == saved.code ? saved : choice;
+      _rate.start(from: saved, to: _currency);
+    });
+    if (_needsRate) _rate.focus.requestFocus();
+  }
+
+  bool get _needsRate =>
+      _groupAtStart.hasRecords && _currency != _groupAtStart.currency;
+
+  ({String left, String right}) get _unitNames => _rate.unitNames(
+    AppLocalizations.of(context),
+    from: _groupAtStart.currency,
+    to: _currency,
+  );
+
+  bool get _keepsNumbers {
+    final rate = _rate.rate;
+    return rate != null && _groupAtStart.keepsNumbersIn(_currency, rate);
+  }
+
+  Group _inTypedCurrency(Group group) {
+    if (!_needsRate) return group.changeCurrency(_currency);
+    final rate = _rate.rate;
+    if (rate == null) {
+      throw const ChangeRefusedException(RefusalReason.rateNotPositive);
+    }
+    return group.changeCurrency(_currency, rate: rate);
+  }
+
+  Group? get _convertedGroup {
+    try {
+      return _inTypedCurrency(_groupAtStart);
+    } on ChangeRefusedException {
+      return null;
+    }
+  }
+
+  Future<bool> _confirmConversion() {
+    final texts = AppLocalizations.of(context);
+    final (:left, :right) = _unitNames;
+    return askFirst(
+      context,
+      question: texts.convertQuestion,
+      explanation: texts.convertExplanation(
+        '1 $left = ${_rate.shownRate} $right',
+      ),
+      no: texts.cancel,
+      yes: texts.convert,
+    );
   }
 
   Group? _typedGroup() {
     Group group;
     try {
-      group = _latestGroup.rename(_name.text).changeCurrency(_currency);
+      group = _latestGroup.rename(_name.text);
     } on ChangeRefusedException {
       setState(() => _isNameMissing = true);
       _nameFocus.requestFocus();
+      return null;
+    }
+    try {
+      group = _inTypedCurrency(group);
+    } on ChangeRefusedException catch (refusal) {
+      setState(() => _rateProblem = refusal.reason);
+      _rate.focus.requestFocus();
       return null;
     }
     try {
@@ -172,6 +238,10 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     _change();
     final group = _typedGroup();
     if (group == null) return;
+    if (_needsRate && !_latestGroup.convertsExactly(_currency, _rate.rate!)) {
+      final converts = await _confirmConversion();
+      if (!converts || !mounted || _isSaving) return;
+    }
     setState(() => _isSaving = true);
     final isSaved = await saveAndClose(
       context,
@@ -247,13 +317,30 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          CurrencyField(
-            currency: _currency,
-            lockedReason: _groupAtStart.hasRecords
-                ? texts.currencyLocked
-                : null,
-            onTap: _chooseCurrency,
-          ),
+          CurrencyField(currency: _currency, onTap: _chooseCurrency),
+          if (_needsRate) ...[
+            const SizedBox(height: 16),
+            ConversionRateField(
+              controller: _rate.controller,
+              focus: _rate.focus,
+              unitNames: _unitNames,
+              problem: switch (_rateProblem) {
+                null => null,
+                RefusalReason.amountTooLarge => texts.rateTooLarge(
+                  AmountFormat(_currency).largest,
+                ),
+                _ => texts.rateNotUsable(_rate.example),
+              },
+              onChanged: _change,
+              onSwap: () => _change(_rate.swap),
+            ),
+            if (_convertedGroup case final converted?)
+              ConversionExamples(
+                before: _groupAtStart,
+                after: converted,
+                keepsNumbers: _keepsNumbers,
+              ),
+          ],
           const SizedBox(height: 24),
           TypedParticipantList(
             participants: _participants,
