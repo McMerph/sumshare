@@ -13,6 +13,8 @@ sealed class GroupRecord {
   final int position;
   final String note;
 
+  int get recordedAmount;
+
   bool involves(int participantId);
 }
 
@@ -45,8 +47,13 @@ class Expense extends GroupRecord {
 
   int get total => totalOf(contributions);
 
+  @override
+  int get recordedAmount => total;
+
   Expense copyWith({
     int? position,
+    List<Contribution>? contributions,
+    Map<int, int>? shareByParticipantId,
     int? firstForLeftoverId,
     int? nextForLeftoverId,
   }) => Expense(
@@ -55,8 +62,8 @@ class Expense extends GroupRecord {
     date: date,
     position: position ?? this.position,
     note: note,
-    contributions: contributions,
-    shareByParticipantId: shareByParticipantId,
+    contributions: contributions ?? this.contributions,
+    shareByParticipantId: shareByParticipantId ?? this.shareByParticipantId,
     firstForLeftoverId: firstForLeftoverId ?? this.firstForLeftoverId,
     nextForLeftoverId: nextForLeftoverId ?? this.nextForLeftoverId,
   );
@@ -84,11 +91,14 @@ class Repayment extends GroupRecord {
   final int toId;
   final int amount;
 
-  Repayment copyWith({int? position}) => Repayment(
+  @override
+  int get recordedAmount => amount;
+
+  Repayment copyWith({int? position, int? amount}) => Repayment(
     id: id,
     fromId: fromId,
     toId: toId,
-    amount: amount,
+    amount: amount ?? this.amount,
     date: date,
     position: position ?? this.position,
     note: note,

@@ -112,7 +112,10 @@ void main() {
     await tap(tester, 'Add participant');
     await enter(tester, nameField(3), 'Kim');
     await tapOn(tester, youButton(1));
+    await chooseCurrency(tester, searched: 'JPY', name: 'Japanese Yen');
+    await enter(tester, rateField(), '150');
     await tap(tester, 'Save');
+    await tap(tester, 'Convert');
     await waitUntilSaved(tester);
     await storage.close();
     storage = await SqliteStorage.open(databasePath);
@@ -121,10 +124,10 @@ void main() {
     await tap(tester, 'Summer trip');
 
     expectBalances({
-      'Alex': r'+$26.66',
-      'You': r'−$33.33',
-      'Jo': r'+$6.67',
-      'Kim': r'$0.00',
+      'Alex': '+¥4,000',
+      'You': '−¥5,000',
+      'Jo': '+¥1,000',
+      'Kim': '¥0',
     });
 
     await openTab(tester, 'Records');

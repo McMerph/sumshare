@@ -82,6 +82,59 @@ void main() {
     }
   });
 
+  testWidgets('a typed rate is read with all its decimals', (tester) async {
+    for (final (region, text, numerator, denominator) in [
+      (us, '', 0, 1),
+      (us, '150', 150, 1),
+      (us, '25,000', 25000, 1),
+      (us, '0.92', 92, 100),
+      (us, '0,92', 92, 100),
+      (us, '.5', 5, 10),
+      (us, '1.085', 1085, 1000),
+      (us, '0.0000392157', 392157, 10000000000),
+      (us, '1234567890123', 1234567890123, 1),
+      (germany, '0.92', 92, 100),
+      (germany, '25.000', 25000, 1),
+    ]) {
+      final rate = formatIn(tester, region).parseRate(text)!;
+      final reason = '"$text" in $region';
+
+      expect(
+        (rate.numerator, rate.denominator),
+        (BigInt.from(numerator), BigInt.from(denominator)),
+        reason: reason,
+      );
+    }
+  });
+
+  testWidgets('a rate is shown as it was read, without thousands separators', (
+    tester,
+  ) async {
+    for (final (region, text, shown) in [
+      (us, '150', '150'),
+      (us, '25,000', '25000'),
+      (us, '0,92', '0.92'),
+      (us, '.5', '0.5'),
+      (us, '1,085', '1085'),
+      (us, '0.3333333333333333333333', '0.3333333333333333333333'),
+      (germany, '1.085', '1085'),
+      (germany, '1.0850', '1,0850'),
+    ]) {
+      expect(
+        formatIn(tester, region).formatTypedRate(text),
+        shown,
+        reason: '"$text" in $region',
+      );
+    }
+  });
+
+  testWidgets('a rate that could be a mistake is not read', (tester) async {
+    final amounts = formatIn(tester, us);
+    for (final text in ['-5', 'ten', '1/3', '1,234,56']) {
+      expect(amounts.parseRate(text), isNull, reason: text);
+    }
+  });
+
   testWidgets('an amount is shown with its currency', (tester) async {
     for (final (region, code, decimalPlaces, amount, shown) in [
       (us, 'USD', 2, 123450, r'$1,234.50'),

@@ -7,6 +7,7 @@ import '../domain/group.dart';
 import '../l10n/app_localizations.dart';
 import 'amount_format.dart';
 import 'amount_tile.dart';
+import 'record_title.dart';
 import 'shown_name.dart';
 
 class RecordTile extends StatelessWidget {
@@ -50,32 +51,12 @@ class RecordTile extends StatelessWidget {
         : texts.onePaid(names);
   }
 
-  String _senderAndRecipient(Repayment repayment, AppLocalizations texts) {
-    final from = group.participantWithId(repayment.fromId).name;
-    final to = group.participantWithId(repayment.toId).name;
-    if (repayment.fromId == group.youId) return texts.youRepaidOne(to);
-    if (repayment.toId == group.youId) return texts.oneRepaidYou(from);
-    return texts.oneRepaidOne(from, to);
-  }
-
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    final (title, detail, amount) = switch (record) {
-      final Expense expense => (
-        Text(expense.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        _payers(expense, texts),
-        expense.total,
-      ),
-      final Repayment repayment => (
-        Text(
-          _senderAndRecipient(repayment, texts),
-          maxLines: 6,
-          overflow: TextOverflow.ellipsis,
-        ),
-        texts.repayment,
-        repayment.amount,
-      ),
+    final (titleLines, detail) = switch (record) {
+      final Expense expense => (2, _payers(expense, texts)),
+      Repayment() => (6, texts.repayment),
     };
     return CallbackShortcuts(
       bindings: {
@@ -87,7 +68,11 @@ class RecordTile extends StatelessWidget {
         },
       },
       child: AmountTile(
-        title: title,
+        title: Text(
+          recordTitle(record, group: group, texts: texts),
+          maxLines: titleLines,
+          overflow: TextOverflow.ellipsis,
+        ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -95,7 +80,7 @@ class RecordTile extends StatelessWidget {
             if (record.note.isNotEmpty) Text(record.note),
           ],
         ),
-        amount: amounts.format(amount),
+        amount: amounts.format(record.recordedAmount),
         handle: countInDay > 1
             ? _DragHandle(indexInDay: indexInDay, canStartDrag: canStartDrag)
             : null,

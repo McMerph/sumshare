@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sumshare/domain/calendar_date.dart';
 import 'package:sumshare/domain/group.dart';
 import 'package:sumshare/domain/group_record.dart';
+import 'package:sumshare/screens/conversion_examples.dart';
 
 import 'expense_actions.dart';
 import 'group_settings_actions.dart';
@@ -13,7 +14,6 @@ import 'screen_actions.dart';
 
 const cannotBeRemoved =
     'This person has expenses or repayments, so they can’t be removed.';
-const currencyLocked = 'Can’t be changed after the first expense or repayment.';
 
 Group roadTrip() => friends().addExpense(
   title: 'Hotel',
@@ -213,18 +213,20 @@ void main() {
     expect(savedNames(), ['Alex', 'Sam', 'Jo']);
   });
 
-  testWidgets('reasons are shown in full with large text', (tester) async {
+  testWidgets('a reason is shown in full with large text', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     await resize(tester, phone);
     await openSettingsOf(tester, roadTrip());
     await tapOn(tester, find.byTooltip('Remove Jo'));
 
-    for (final reason in [cannotBeRemoved, currencyLocked]) {
-      final text = tester.renderObject<RenderParagraph>(
-        find.descendant(of: find.text(reason), matching: find.byType(RichText)),
-      );
-      expect(text.didExceedMaxLines, isFalse, reason: reason);
-    }
+    final reason = tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: find.text(cannotBeRemoved),
+        matching: find.byType(RichText),
+      ),
+    );
+
+    expect(reason.didExceedMaxLines, isFalse);
   });
 
   group('"you"', () {
@@ -294,30 +296,316 @@ void main() {
     });
   });
 
-  group('the currency', () {
-    testWidgets('can change while there are no records', (tester) async {
-      await openSettingsOf(tester, friends());
+  testWidgets('the currency changes at once while there are no records', (
+    tester,
+  ) async {
+    await openSettingsOf(tester, friends());
+    await chooseCurrency(tester, searched: 'AFN', name: 'Afghan Afghani');
 
-      expect(find.text(currencyLocked), findsNothing);
+    expect(rateField(), findsNothing);
 
-      await tapOn(tester, currencyField());
-      await tap(tester, 'Afghan Afghani');
-      await tap(tester, 'Save');
+    await tap(tester, 'Save');
 
-      expect(find.text('Afghan Afghani'), findsOne);
-      expect(saved().currency.code, 'AFN');
-    });
+    expect(find.text('Group saved'), findsOne);
+    expect(saved().currency.code, 'AFN');
+  });
 
-    testWidgets('stays once there is a record, and the reason is shown', (
+  group('changing the currency of a group with records', () {
+    const question = 'Convert all amounts?';
+    const rateNotUsable = 'Enter a rate above zero, such as 0.92.';
+    const sameNumbers = 'The numbers stay the same.';
+
+    Group taxi() => friends()
+        .addExpense(
+          title: 'Taxi',
+          date: CalendarDate(2026, 12, 25),
+          contributions: const [Contribution(payerId: 1, amount: 1050)],
+          sharedByIds: {1, 2, 3},
+        )
+        .addRepayment(
+          fromId: 2,
+          toId: 1,
+          amount: 100,
+          date: CalendarDate(2026, 12, 25),
+        );
+
+    Finder example(String text) => find.descendant(
+      of: find.byType(ConversionExamples),
+      matching: find.textContaining(text),
+    );
+
+    int savedTotal() => saved().expenses.single.total;
+
+    Future<void> chooseYen(WidgetTester tester) =>
+        chooseCurrency(tester, searched: 'JPY', name: 'Japanese Yen');
+
+    testWidgets('shows examples while typing and warns before saving', (
       tester,
     ) async {
-      await openSettingsOf(tester, roadTrip());
+      await openSettingsOf(tester, taxi());
 
-      expect(find.text(currencyLocked), findsOne);
+      expect(rateField(), findsNothing);
 
-      await tapOn(tester, currencyField());
+      await chooseYen(tester);
 
-      expect(find.text('Used in your region'), findsNothing);
+      expect(typed(tester, rateField()), '1');
+      expect(hasFocus(tester, rateField()), isTrue);
+      expect(find.text('1 USD ='), findsOne);
+      expect(find.text(r'$10.50 → ¥11'), findsOne);
+
+      await enter(tester, rateField(), '150.5');
+
+      expect(example('Taxi'), findsOne);
+      expect(find.text(r'$10.50 → ¥1,580'), findsOne);
+      expect(example('Sam repaid you'), findsOne);
+      expect(find.text(r'$1.00 → ¥151'), findsOne);
+      expect(find.text(sameNumbers), findsNothing);
+
+      await tap(tester, 'Save');
+
+      expect(find.text(question), findsOne);
+      expect(find.textContaining('1 USD = 150.5 JPY'), findsOne);
+
+      await tap(tester, 'Cancel');
+
+      expect(typed(tester, rateField()), '150.5');
+      expect(saved().currency.code, 'USD');
+      expect(savedTotal(), 1050);
+
+      await tap(tester, 'Save');
+      await tap(tester, 'Convert');
+
+      expect(find.text('Group saved'), findsOne);
+      expect(saved().currency.code, 'JPY');
+      expectBalances({'You': '+¥902', 'Sam': '−¥376', 'Jo': '−¥526'});
+    });
+
+    testWidgets('starts with the rate selected, so that typing replaces it', (
+      tester,
+    ) async {
+      await openSettingsOf(tester, taxi());
+      await chooseYen(tester);
+
+      final controller = tester.widget<TextField>(rateField()).controller!;
+
+      expect(controller.selection.textInside(controller.text), '1');
+    });
+
+    testWidgets('can swap the rate, which keeps the typed number', (
+      tester,
+    ) async {
+      await openSettingsOf(tester, taxi());
+      await chooseCurrency(tester, searched: 'EUR', name: 'Euro');
+      await enter(tester, rateField(), '4');
+      await tapOn(tester, find.byTooltip('Swap the currencies'));
+
+      expect(typed(tester, rateField()), '4');
+      expect(find.text('1 EUR ='), findsOne);
+      expect(find.text(r'$10.50 → €2.63'), findsOne);
+
+      await tap(tester, 'Save');
+
+      expect(find.textContaining('1 EUR = 4 USD'), findsOne);
+
+      await tap(tester, 'Convert');
+
+      expect(savedTotal(), 263);
+    });
+
+    testWidgets('to an unlisted one and back starts with a rate that keeps '
+        'every value', (tester) async {
+      await openSettingsOf(tester, taxi());
+      await chooseCurrency(tester, searched: 'XYZ', name: 'Use “XYZ”');
+
+      expect(typed(tester, rateField()), '100');
+      expect(find.text('1 USD ='), findsOne);
+      expect(find.text('\$10.50 → XYZ\u00a01,050'), findsOne);
+
+      await tap(tester, 'Save');
+
+      expect(find.text('Group saved'), findsOne);
+      expect(saved().currency, (code: 'XYZ', decimalPlaces: 0));
+      expect(savedTotal(), 1050);
+
+      await openGroupSettings(tester);
+      await chooseCurrency(tester, searched: 'USD', name: 'US Dollar');
+
+      expect(typed(tester, rateField()), '100');
+      expect(find.text('1 USD ='), findsOne);
+      expect(find.text('XYZ\u00a01,050 → \$10.50'), findsOne);
+
+      await tap(tester, 'Save');
+
+      expect(saved().currency.code, 'USD');
+      expect(savedTotal(), 1050);
+    });
+
+    testWidgets('keeps the decimals of an unlisted one chosen again', (
+      tester,
+    ) async {
+      const withDecimals = (code: 'XYZ', decimalPlaces: 2);
+      await openSettingsOf(tester, taxi().changeCurrency(withDecimals));
+      await chooseCurrency(tester, searched: 'XYZ', name: 'Use “XYZ”');
+
+      expect(rateField(), findsNothing);
+
+      await tap(tester, 'Save');
+
+      expect(saved().currency, withDecimals);
+    });
+
+    testWidgets('names the rate in the warning as it was read', (tester) async {
+      await openSettingsOf(tester, taxi());
+      await chooseYen(tester);
+      await enter(tester, rateField(), '1,085');
+      await tap(tester, 'Save');
+
+      expect(find.textContaining('1 USD = 1085 JPY'), findsOne);
+    });
+
+    testWidgets('does not warn if the numbers stay the same', (tester) async {
+      await openSettingsOf(tester, taxi());
+      await chooseCurrency(tester, searched: 'EUR', name: 'Euro');
+
+      expect(find.text(r'$10.50 → €10.50'), findsOne);
+      expect(find.text(sameNumbers), findsOne);
+
+      await tap(tester, 'Save');
+
+      expect(find.text('Group saved'), findsOne);
+      expect(saved().currency.code, 'EUR');
+      expect(savedTotal(), 1050);
+    });
+
+    testWidgets('does not warn if no amount or share changes its value', (
+      tester,
+    ) async {
+      await openSettingsOf(tester, taxi());
+      await chooseYen(tester);
+      await enter(tester, rateField(), '150');
+      await tap(tester, 'Save');
+
+      expect(find.text('Group saved'), findsOne);
+      expect(savedTotal(), 1575);
+    });
+
+    testWidgets('calls a group without a currency by its units', (
+      tester,
+    ) async {
+      await openSettingsOf(tester, taxi());
+      await chooseCurrency(tester, searched: 'no curr', name: 'No currency');
+      await enter(tester, rateField(), '0,5');
+
+      expect(find.text('unit'), findsOne);
+      expect(find.text(r'$10.50 → 5.25'), findsOne);
+    });
+
+    testWidgets('explains a rate that cannot work', (tester) async {
+      await openSettingsOf(tester, taxi());
+      await chooseYen(tester);
+      for (final rate in ['0', '-5']) {
+        await enter(tester, rateField(), rate);
+
+        expect(find.text(rateNotUsable), findsNothing);
+        expect(find.textContaining('→'), findsNothing);
+
+        await tap(tester, 'Save');
+
+        expect(find.text(rateNotUsable), findsOne, reason: '"$rate"');
+        expect(find.text(question), findsNothing);
+      }
+
+      expect(savedTotal(), 1050);
+    });
+
+    testWidgets('explains a rate that makes an amount too large', (
+      tester,
+    ) async {
+      await openSettingsOf(tester, taxi());
+      await chooseYen(tester);
+      await enter(tester, rateField(), '100,000,000,000');
+      await tap(tester, 'Save');
+
+      expect(
+        find.text(
+          'With this rate, an amount becomes more than ¥999,999,999,999.',
+        ),
+        findsOne,
+      );
+      expect(savedTotal(), 1050);
+    });
+
+    testWidgets('is not needed after choosing the old currency again', (
+      tester,
+    ) async {
+      await openSettingsOf(tester, taxi());
+      await chooseYen(tester);
+      await enter(tester, rateField(), '150');
+      await chooseCurrency(tester, searched: 'USD', name: 'US Dollar');
+
+      expect(rateField(), findsNothing);
+
+      await tap(tester, 'Save');
+
+      expect(saved().currency.code, 'USD');
+      expect(savedTotal(), 1050);
+    });
+
+    testWidgets('keeps the old amounts and the typed rate if saving fails', (
+      tester,
+    ) async {
+      await openSettingsOf(tester, taxi());
+      await enter(tester, groupNameField(), 'Japan');
+      await chooseYen(tester);
+      await enter(tester, rateField(), '150');
+      storage.isBroken = true;
+      await tap(tester, 'Save');
+
+      expect(find.text('The group wasn’t saved. Try again.'), findsOne);
+      expect(typed(tester, rateField()), '150');
+      expect(find.text(r'$10.50 → ¥1,575'), findsOne);
+      expect(savedTotal(), 1050);
+
+      storage.isBroken = false;
+      await tap(tester, 'Save');
+
+      expect(saved().name, 'Japan');
+      expect(savedTotal(), 1575);
+    });
+
+    testWidgets('shows only the newest three records as examples', (
+      tester,
+    ) async {
+      var group = taxi();
+      for (final (day, title) in ['Museum', 'Lunch', 'Hotel'].indexed) {
+        group = group.addExpense(
+          title: title,
+          date: CalendarDate(2026, 12, 26 + day),
+          contributions: const [Contribution(payerId: 1, amount: 3000)],
+          sharedByIds: {1, 2, 3},
+        );
+      }
+      await openSettingsOf(tester, group);
+      await chooseYen(tester);
+
+      expect(example('→'), findsNWidgets(3));
+      expect(example('Hotel'), findsOne);
+      expect(example('Lunch'), findsOne);
+      expect(example('Museum'), findsOne);
+    });
+
+    testWidgets('keeps the typed rate when the window becomes narrow', (
+      tester,
+    ) async {
+      await resize(tester, wideWindow);
+      await openSettingsOf(tester, taxi());
+      await chooseYen(tester);
+      await enter(tester, rateField(), '150');
+      await tapOn(tester, find.byTooltip('Swap the currencies'));
+      await resize(tester, phone);
+
+      expect(typed(tester, rateField()), '150');
+      expect(find.text('1 JPY ='), findsOne);
     });
   });
 

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../currencies/currency_data.dart';
 import '../currencies/find_currency.dart';
+import '../domain/conversion_rate.dart';
 import '../domain/group_currency.dart';
 
 class AmountFormat {
@@ -16,15 +17,15 @@ class AmountFormat {
       final listed? => _aroundAmount(listed.symbol, locale),
       null => (code == null ? '' : '$code$_space', ''),
     };
-    return AmountFormat._(currency.decimalPlaces, locale, prefix, suffix);
+    return AmountFormat._(currency, locale, prefix, suffix);
   }
 
-  AmountFormat._(this._decimalPlaces, String locale, this.prefix, this.suffix)
+  AmountFormat._(this._currency, String locale, this.prefix, this.suffix)
     : _whole = NumberFormat.decimalPattern(locale),
-      _fraction = NumberFormat('0' * max(1, _decimalPlaces), locale);
+      _fraction = NumberFormat('0' * max(1, _currency.decimalPlaces), locale);
 
   static const _space = '\u00a0';
-  static const _wholeDigits = 12;
+  static const _rateDecimalPlaces = 100;
 
   static String _localeOfDeviceRegion() {
     final device = WidgetsBinding.instance.platformDispatcher.locale;
@@ -52,14 +53,16 @@ class AmountFormat {
     );
   }
 
-  final int _decimalPlaces;
+  final GroupCurrency _currency;
   final NumberFormat _whole;
   final NumberFormat _fraction;
 
   final String prefix;
   final String suffix;
 
-  int get _minorUnitsInOne => pow(10, _decimalPlaces) as int;
+  int get _decimalPlaces => _currency.decimalPlaces;
+
+  int get _minorUnitsInOne => minorUnitsInOne(_currency);
 
   String get _groupSeparator => _whole.symbols.GROUP_SEP;
 
@@ -89,23 +92,43 @@ class AmountFormat {
 
   String get example => formatForField(12345 * _minorUnitsInOne ~/ 10);
 
-  String get largest =>
-      format((pow(10, _wholeDigits) as int) * _minorUnitsInOne - 1);
+  String get largest => format(largestAmountIn(_currency));
 
   int? parse(String text) {
-    final parts = _partsOf(text);
-    if (parts == null || parts.whole.length > _wholeDigits) return null;
+    final parts = _partsOf(text, decimalPlaces: _decimalPlaces);
+    if (parts == null || parts.whole.length > largestWholeDigits) return null;
     return int.parse('0${parts.whole}') * _minorUnitsInOne +
         int.parse('0${parts.fraction.padRight(_decimalPlaces, '0')}');
   }
 
-  bool isTooLarge(String text) =>
-      (_partsOf(text)?.whole.length ?? 0) > _wholeDigits;
+  ConversionRate? parseRate(String text) {
+    final parts = _partsOf(text, decimalPlaces: _rateDecimalPlaces);
+    if (parts == null) return null;
+    return ConversionRate(
+      BigInt.parse('0${parts.whole}${parts.fraction}'),
+      BigInt.from(10).pow(parts.fraction.length),
+    );
+  }
 
-  ({String whole, String fraction})? _partsOf(String text) {
+  String? formatTypedRate(String text) {
+    final parts = _partsOf(text, decimalPlaces: _rateDecimalPlaces);
+    if (parts == null) return null;
+    final whole = parts.whole.isEmpty ? '0' : parts.whole;
+    if (parts.fraction.isEmpty) return whole;
+    return '$whole${_whole.symbols.DECIMAL_SEP}${parts.fraction}';
+  }
+
+  bool isTooLarge(String text) =>
+      (_partsOf(text, decimalPlaces: _decimalPlaces)?.whole.length ?? 0) >
+      largestWholeDigits;
+
+  ({String whole, String fraction})? _partsOf(
+    String text, {
+    required int decimalPlaces,
+  }) {
     final plain = _plain(text).trim();
     if (_wholeOf(plain) case final whole?) return (whole: whole, fraction: '');
-    final match = RegExp('^(.*)([.,٫])(\\d{0,$_decimalPlaces})\$')
+    final match = RegExp('^(.*)([.,٫])(\\d{0,$decimalPlaces})\$')
         .firstMatch(plain);
     if (match == null || match[1]!.contains(match[2]!)) return null;
     final whole = _wholeOf(match[1]!);
@@ -119,7 +142,7 @@ class AmountFormat {
       if (!RegExp(r'^\d*$').hasMatch(digits)) continue;
       final hasSeparators = plain != digits;
       if (hasSeparators && digits.isEmpty) return null;
-      if (hasSeparators && digits.length <= _wholeDigits) {
+      if (hasSeparators && digits.length <= largestWholeDigits) {
         final grouped = _plain(_whole.format(int.parse(digits)))
             .replaceAll(regionSeparator, separator);
         if (plain != grouped) return null;

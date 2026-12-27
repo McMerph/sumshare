@@ -23,7 +23,7 @@
       "currency": { "type": "String" }
     }
   },
-  "forUnlistedCurrency": "For a currency that isn’t listed",
+  "forUnlistedCurrency": "For a currency that isn’t listed. Whole numbers only.",
   "participants": "Participants",
   "participantName": "Name",
   "youNamed": "You, {name}",
@@ -45,7 +45,30 @@
   "groupNotSaved": "The group wasn’t saved. Try again.",
   "groupSettings": "Group settings",
   "groupSaved": "Group saved",
-  "currencyLocked": "Can’t be changed after the first expense or repayment.",
+  "conversionRate": "Conversion rate",
+  "unit": "unit",
+  "swapCurrencies": "Swap the currencies",
+  "rateNotUsable": "Enter a rate above zero, such as {example}.",
+  "@rateNotUsable": {
+    "placeholders": {
+      "example": { "type": "String" }
+    }
+  },
+  "rateTooLarge": "With this rate, an amount becomes more than {limit}.",
+  "@rateTooLarge": {
+    "placeholders": {
+      "limit": { "type": "String" }
+    }
+  },
+  "sameNumbers": "The numbers stay the same.",
+  "convertQuestion": "Convert all amounts?",
+  "convertExplanation": "Every expense and repayment will be converted at {rate}.\n\nSome amounts or shares will be rounded, so debts can change slightly. If you change back later, you may not get exactly the old amounts.",
+  "@convertExplanation": {
+    "placeholders": {
+      "rate": { "type": "String" }
+    }
+  },
+  "convert": "Convert",
   "participantNameEmpty": "Add a name.",
   "participantInRecords": "This person has expenses or repayments, so they can’t be removed.",
   "addParticipantsToStart": "Add participants to start sharing expenses.",

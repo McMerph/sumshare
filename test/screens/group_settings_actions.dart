@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sumshare/screens/conversion_rate_field.dart';
 import 'package:sumshare/screens/currency_field.dart';
 import 'package:sumshare/screens/typed_participant_list.dart';
 
@@ -20,6 +21,21 @@ Finder nameField(int position) => find
     .at(position);
 
 Finder currencyField() => find.byType(CurrencyField);
+
+Finder rateField() => find.descendant(
+  of: find.byType(ConversionRateField),
+  matching: find.byType(TextField),
+);
+
+Future<void> chooseCurrency(
+  WidgetTester tester, {
+  required String searched,
+  required String name,
+}) async {
+  await tapOn(tester, currencyField());
+  await enter(tester, find.byType(TextField).last, searched);
+  await tapOn(tester, find.text(name));
+}
 
 Finder youButton(int position) => find
     .descendant(

@@ -103,11 +103,8 @@ void main() {
           expect(find.text('$longName 2'), findsOne);
 
           await tap(tester, 'Add expense');
-          await tester.enterText(
-            find.byType(TextField).first,
-            '999999999999.99',
-          );
-          await tester.enterText(find.byType(TextField).at(1), '999999999999');
+          await tester.enterText(find.byType(TextField).first, '999999999999');
+          await tester.enterText(find.byType(TextField).at(1), '999999999998');
           await tester.enterText(titleField(), longName);
           await tester.enterText(noteField(), 'Note $longName');
           await tester.pumpAndSettle();
@@ -155,7 +152,7 @@ void main() {
           expect(find.text('Save').hitTestable(), findsOne);
           expect(find.byType(CloseButton).hitTestable(), findsOne);
 
-          await tester.enterText(repaymentAmount(), '999999999999.99');
+          await tester.enterText(repaymentAmount(), '999999999999');
           await tester.pumpAndSettle();
           await tapOn(tester, participantField('From'));
 
@@ -168,7 +165,7 @@ void main() {
 
           expect(find.text('Change amount').hitTestable(), findsOne);
 
-          final recordAnyway = find.textContaining('999,999,999,999.99').last;
+          final recordAnyway = find.textContaining('999,999,999,999').last;
 
           expect(recordAnyway.hitTestable(), findsOne);
 
@@ -209,6 +206,32 @@ void main() {
           expect(find.byTooltip('App settings').hitTestable(), findsOne);
 
           await tap(tester, longName);
+          await openGroupSettings(tester);
+          await chooseCurrency(
+            tester,
+            searched: 'M' * 10,
+            name: 'Use “${'M' * 10}”',
+          );
+          await enter(tester, rateField(), '0.999999');
+
+          expect(rateField().hitTestable(), findsOne);
+          expect(tester.getSize(rateField()).width, greaterThan(100));
+          expect(find.byTooltip('Swap the currencies').hitTestable(), findsOne);
+
+          await tester.ensureVisible(find.textContaining('→').last);
+          await tester.pumpAndSettle();
+
+          expect(find.textContaining('→').last.hitTestable(), findsOne);
+
+          await tap(tester, 'Save');
+
+          expect(find.text('Cancel').hitTestable(), findsOne);
+          expect(find.text('Convert').hitTestable(), findsOne);
+
+          await tap(tester, 'Convert');
+
+          expect(find.byTooltip('Group settings').hitTestable(), findsOne);
+
           await openGroupSettings(tester);
           await tap(tester, 'Delete group');
 

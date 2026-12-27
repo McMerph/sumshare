@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'calendar_date.dart';
+import 'conversion_rate.dart';
+import 'convert_amount.dart';
 import 'equal_split.dart';
 import 'group_currency.dart';
 import 'group_record.dart';
@@ -129,11 +131,86 @@ class Group {
 
   Group rename(String name) => _copy(name: _requireName(name));
 
-  Group changeCurrency(GroupCurrency currency) {
-    if (hasRecords && currency != this.currency) {
-      throw const ChangeRefusedException(RefusalReason.currencyInUse);
+  bool keepsNumbersIn(GroupCurrency currency, ConversionRate rate) =>
+      rate.isOne && currency.decimalPlaces == this.currency.decimalPlaces;
+
+  bool convertsExactly(GroupCurrency currency, ConversionRate rate) {
+    final minorUnitRate = rate.betweenMinorUnits(
+      from: this.currency,
+      to: currency,
+    );
+    final after = changeCurrency(currency, rate: rate)._amounts;
+    return _amounts.indexed.every((item) {
+      final (index, amount) = item;
+      return minorUnitRate.isExact(before: amount, after: after[index]);
+    });
+  }
+
+  List<int> get _amounts => [
+    for (final expense in expenses) ...[
+      for (final contribution in expense.contributions) contribution.amount,
+      ...expense.shareByParticipantId.values,
+    ],
+    for (final repayment in repayments) repayment.amount,
+  ];
+
+  Group changeCurrency(GroupCurrency currency, {ConversionRate? rate}) {
+    final usedRate = rate ?? ConversionRate.one;
+    if (!usedRate.isPositive) {
+      throw const ChangeRefusedException(RefusalReason.rateNotPositive);
     }
-    return _copy(currency: currency);
+    final minorUnitRate = usedRate.betweenMinorUnits(
+      from: this.currency,
+      to: currency,
+    );
+    int convert(int amount) => convertAmount(
+      amount,
+      minorUnitRate: minorUnitRate,
+      largestAmount: largestAmountIn(currency),
+    );
+    final converted = _copy(
+      currency: currency,
+      expenses: [
+        for (final expense in expenses)
+          expense.copyWith(
+            contributions: [
+              for (final Contribution(:payerId, :amount)
+                  in expense.contributions)
+                Contribution(payerId: payerId, amount: convert(amount)),
+            ],
+          ),
+      ],
+      repayments: [
+        for (final repayment in repayments)
+          repayment.copyWith(amount: convert(repayment.amount)),
+      ],
+    );
+    return minorUnitRate.isOne
+        ? converted
+        : converted._splitEveryExpenseAgain();
+  }
+
+  Group _splitEveryExpenseAgain() {
+    final splitExpenses = <Expense>[];
+    for (final expense in expenses) {
+      final firstForLeftoverId =
+          splitExpenses.lastOrNull?.nextForLeftoverId ??
+          expense.firstForLeftoverId;
+      final split = splitEqually(
+        total: expense.total,
+        sharedByIds: expense.shareByParticipantId.keys.toSet(),
+        participantIds: _participantIds,
+        firstForLeftoverId: firstForLeftoverId,
+      );
+      splitExpenses.add(
+        expense.copyWith(
+          shareByParticipantId: split.shareByParticipantId,
+          firstForLeftoverId: firstForLeftoverId,
+          nextForLeftoverId: split.nextForLeftoverId,
+        ),
+      );
+    }
+    return _copy(expenses: splitExpenses);
   }
 
   Group addParticipant(String name) => _copy(

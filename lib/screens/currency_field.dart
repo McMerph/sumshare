@@ -5,15 +5,9 @@ import '../domain/group_currency.dart';
 import '../l10n/app_localizations.dart';
 
 class CurrencyField extends StatefulWidget {
-  const CurrencyField({
-    super.key,
-    required this.currency,
-    this.lockedReason,
-    required this.onTap,
-  });
+  const CurrencyField({super.key, required this.currency, required this.onTap});
 
   final GroupCurrency currency;
-  final String? lockedReason;
   final VoidCallback onTap;
 
   @override
@@ -29,28 +23,21 @@ class _CurrencyFieldState extends State<CurrencyField> {
     final texts = AppLocalizations.of(context);
     final listed = currencyWithCode(code);
     final typed = listed == null ? code : null;
-    final isLocked = widget.lockedReason != null;
-    final textColor = isLocked
-        ? Theme.of(context).colorScheme.onSurfaceVariant
-        : null;
     return MergeSemantics(
       child: Semantics(
         button: true,
-        enabled: !isLocked,
         child: InkWell(
-          onTap: isLocked ? null : widget.onTap,
+          onTap: widget.onTap,
           onFocusChange: (isFocused) => setState(() => _isFocused = isFocused),
           borderRadius: BorderRadius.circular(12),
           child: InputDecorator(
             isFocused: _isFocused,
             decoration: InputDecoration(
               labelText: texts.currency,
-              helperText: widget.lockedReason,
               floatingLabelBehavior: FloatingLabelBehavior.always,
             ),
             child: DefaultTextStyle.merge(
-              style: Theme.of(context).textTheme.bodyLarge
-                  ?.copyWith(color: textColor),
+              style: Theme.of(context).textTheme.bodyLarge,
               child: LayoutBuilder(
                 builder: (context, constraints) => Row(
                   spacing: 8,
@@ -74,7 +61,7 @@ class _CurrencyFieldState extends State<CurrencyField> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    if (!isLocked) const Icon(Icons.chevron_right),
+                    const Icon(Icons.chevron_right),
                   ],
                 ),
               ),
