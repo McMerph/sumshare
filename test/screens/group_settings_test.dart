@@ -12,9 +12,6 @@ import 'group_settings_actions.dart';
 import 'memory_storage.dart';
 import 'screen_actions.dart';
 
-const cannotBeRemoved =
-    'This person has expenses or repayments, so they can’t be removed.';
-
 Group roadTrip() => friends().addExpense(
   title: 'Hotel',
   date: CalendarDate(2026, 12, 25),
@@ -193,20 +190,14 @@ void main() {
     });
   });
 
-  testWidgets('someone in a record stays, and the reason is shown', (
+  testWidgets('someone in a record stays, and others can be removed', (
     tester,
   ) async {
     await openSettingsOf(tester, roadTrip().addParticipant('Kim'));
+    await tapOn(tester, find.byTooltip('Remove Kim'));
     await tapOn(tester, find.byTooltip('Remove Jo'));
 
-    expect(
-      find.descendant(of: nameField(2), matching: find.text(cannotBeRemoved)),
-      findsOne,
-    );
-
-    await tapOn(tester, find.byTooltip('Remove Kim'));
-
-    expect(find.text(cannotBeRemoved), findsNothing);
+    expect(find.text(saveChangesFirst), findsOne);
 
     await tap(tester, 'Save');
 
@@ -216,7 +207,17 @@ void main() {
   testWidgets('a reason is shown in full with large text', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     await resize(tester, phone);
-    await openSettingsOf(tester, roadTrip());
+    await openSettingsOf(
+      tester,
+      Group.create(id: 1, name: 'Flat')
+          .addParticipant('Jo')
+          .addExpense(
+            title: 'Rent',
+            date: CalendarDate(2026, 12, 25),
+            contributions: const [Contribution(payerId: 1, amount: 9000)],
+            sharedByIds: {1},
+          ),
+    );
     await tapOn(tester, find.byTooltip('Remove Jo'));
 
     final reason = tester.renderObject<RenderParagraph>(
@@ -244,6 +245,23 @@ void main() {
       expect(find.text(r'You owe $30.00'), findsOne);
       expectBalances({'You': r'−$30.00', 'Alex': r'+$60.00'});
       expect(saved().youId, 2);
+    });
+
+    testWidgets('has buttons and names of the same width in every row', (
+      tester,
+    ) async {
+      await resize(tester, phone);
+      await openSettingsOf(tester, roadTrip());
+
+      expectYou(tester, [true, false, false]);
+      expect(
+        tester.getSize(youButton(0)).width,
+        tester.getSize(youButton(1)).width,
+      );
+      expect(
+        tester.getSize(nameField(0)).width,
+        tester.getSize(nameField(1)).width,
+      );
     });
 
     testWidgets('is cleared by tapping it again', (tester) async {

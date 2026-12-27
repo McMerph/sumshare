@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:collection/collection.dart';
+
 import 'calendar_date.dart';
 import 'conversion_rate.dart';
 import 'convert_amount.dart';
@@ -8,6 +10,8 @@ import 'group_currency.dart';
 import 'group_record.dart';
 import 'participant.dart';
 import 'refusal.dart';
+import 'share_balance.dart';
+import 'starting_balances.dart';
 import 'suggested_repayments.dart';
 
 typedef Summary = ({int paid, int share, int balance});
@@ -25,6 +29,8 @@ class Group {
     this.participants = const [],
     this.expenses = const [],
     this.repayments = const [],
+    this.archivedOn,
+    this.archiveNote = '',
   });
 
   factory Group.create({
@@ -41,6 +47,12 @@ class Group {
   final List<Participant> participants;
   final List<Expense> expenses;
   final List<Repayment> repayments;
+
+  final CalendarDate? archivedOn;
+
+  final String archiveNote;
+
+  bool get isArchived => archivedOn != null;
 
   Participant? get you =>
       participants.where((participant) => participant.id == youId).firstOrNull;
@@ -81,7 +93,7 @@ class Group {
   };
 
   Summary summaryOf(int participantId) {
-    _requireParticipants([participantId]);
+    final startingBalance = participantWithId(participantId).startingBalance;
     var paid = 0;
     var share = 0;
     for (final expense in expenses) {
@@ -90,7 +102,7 @@ class Group {
       }
       share += expense.shareByParticipantId[participantId] ?? 0;
     }
-    var balance = paid - share;
+    var balance = startingBalance + paid - share;
     for (final repayment in repayments) {
       if (repayment.fromId == participantId) balance += repayment.amount;
       if (repayment.toId == participantId) balance -= repayment.amount;
@@ -152,6 +164,7 @@ class Group {
       ...expense.shareByParticipantId.values,
     ],
     for (final repayment in repayments) repayment.amount,
+    for (final participant in participants) participant.startingBalance.abs(),
   ];
 
   Group changeCurrency(GroupCurrency currency, {ConversionRate? rate}) {
@@ -184,6 +197,17 @@ class Group {
         for (final repayment in repayments)
           repayment.copyWith(amount: convert(repayment.amount)),
       ],
+      participants: _participantsStartingAt(
+        convertStartingBalances(
+          {
+            for (final Participant(:id, :startingBalance) in participants)
+              id: startingBalance,
+          },
+          from: this.currency,
+          to: currency,
+          rate: usedRate,
+        ),
+      ),
     );
     return minorUnitRate.isOne
         ? converted
@@ -226,6 +250,34 @@ class Group {
     ],
   );
 
+  Group setStartingBalances(Map<int, int> startingBalanceByParticipantId) {
+    _requireParticipants(startingBalanceByParticipantId.keys);
+    for (final MapEntry(key: id, value: balance)
+        in startingBalanceByParticipantId.entries) {
+      if (balance.abs() > largestAmountIn(currency)) {
+        throw ChangeRefusedException(
+          RefusalReason.amountTooLarge,
+          participantId: id,
+        );
+      }
+    }
+    if (startingBalanceByParticipantId.values.sum != 0) {
+      throw const ChangeRefusedException(RefusalReason.startingBalancesNotZero);
+    }
+    return _copy(
+      participants: _participantsStartingAt(startingBalanceByParticipantId),
+    );
+  }
+
+  List<Participant> _participantsStartingAt(
+    Map<int, int> startingBalanceByParticipantId,
+  ) => [
+    for (final participant in participants)
+      participant.copyWith(
+        startingBalance: startingBalanceByParticipantId[participant.id] ?? 0,
+      ),
+  ];
+
   Group chooseYou(int? participantId) {
     if (participantId != null) _requireParticipants([participantId]);
     return _copy(you: (id: participantId));
@@ -248,7 +300,7 @@ class Group {
     return _copy(
       participants: [
         for (final participant in participants)
-          Participant(id: participant.id, name: newNameById[participant.id]!),
+          participant.copyWith(name: newNameById[participant.id]),
       ],
     );
   }
@@ -269,7 +321,7 @@ class Group {
 
   Group deleteParticipant(int id) {
     _requireParticipants([id]);
-    if (isInRecords(id)) {
+    if (isInRecords(id) || participantWithId(id).startingBalance != 0) {
       throw const ChangeRefusedException(RefusalReason.participantInUse);
     }
     final successorId = idAfter(id, _participantIds);
@@ -285,6 +337,28 @@ class Group {
             firstForLeftoverId: passOn(expense.firstForLeftoverId),
             nextForLeftoverId: passOn(expense.nextForLeftoverId),
           ),
+      ],
+    );
+  }
+
+  SharedBalance shareOfBalance(int participantId) => shareBalance(
+    balanceByParticipantId,
+    leavingId: participantId,
+    firstForLeftoverId: _nextForLeftoverId,
+  );
+
+  Group continueWithout(int participantId, {required int newGroupId}) {
+    final startingBalances = shareOfBalance(participantId)
+        .newBalanceByParticipantId;
+    return Group(
+      id: newGroupId,
+      name: name,
+      currency: currency,
+      youId: youId == participantId ? null : youId,
+      participants: [
+        for (final participant in participants)
+          if (startingBalances[participant.id] case final startingBalance?)
+            participant.copyWith(startingBalance: startingBalance),
       ],
     );
   }
@@ -601,6 +675,38 @@ class Group {
 
   static int _nextId(Iterable<int> ids) => ids.fold(0, max) + 1;
 
+  Group archive({required CalendarDate on, String note = ''}) {
+    _requireNotArchived();
+    return _withArchive(on: on, note: note);
+  }
+
+  Group unarchive() => _withArchive(on: null);
+
+  Group changeArchiveNote(String note) {
+    if (!isArchived) {
+      throw const ChangeRefusedException(RefusalReason.groupNotArchived);
+    }
+    return _withArchive(on: archivedOn, note: note);
+  }
+
+  Group _withArchive({required CalendarDate? on, String note = ''}) => Group(
+    id: id,
+    name: name,
+    currency: currency,
+    youId: youId,
+    participants: participants,
+    expenses: expenses,
+    repayments: repayments,
+    archivedOn: on,
+    archiveNote: note.trim(),
+  );
+
+  void _requireNotArchived() {
+    if (isArchived) {
+      throw const ChangeRefusedException(RefusalReason.groupArchived);
+    }
+  }
+
   Group _copy({
     String? name,
     GroupCurrency? currency,
@@ -608,13 +714,16 @@ class Group {
     List<Participant>? participants,
     List<Expense>? expenses,
     List<Repayment>? repayments,
-  }) => Group(
-    id: id,
-    name: name ?? this.name,
-    currency: currency ?? this.currency,
-    youId: you == null ? youId : you.id,
-    participants: List.unmodifiable(participants ?? this.participants),
-    expenses: List.unmodifiable(expenses ?? this.expenses),
-    repayments: List.unmodifiable(repayments ?? this.repayments),
-  );
+  }) {
+    _requireNotArchived();
+    return Group(
+      id: id,
+      name: name ?? this.name,
+      currency: currency ?? this.currency,
+      youId: you == null ? youId : you.id,
+      participants: List.unmodifiable(participants ?? this.participants),
+      expenses: List.unmodifiable(expenses ?? this.expenses),
+      repayments: List.unmodifiable(repayments ?? this.repayments),
+    );
+  }
 }

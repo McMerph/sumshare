@@ -6,17 +6,19 @@ class NoteField extends StatelessWidget {
   const NoteField({
     super.key,
     required this.controller,
+    this.showsAllLines = false,
     required this.onChanged,
   });
 
   final TextEditingController controller;
+  final bool showsAllLines;
   final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
     minLines: 1,
-    maxLines: 4,
+    maxLines: showsAllLines ? null : 4,
     keyboardType: TextInputType.text,
     textCapitalization: TextCapitalization.sentences,
     textInputAction: TextInputAction.done,

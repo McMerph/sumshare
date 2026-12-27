@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/group.dart';
@@ -10,6 +11,7 @@ import 'new_group_screen.dart';
 import 'page_bar.dart';
 import 'problem_text.dart';
 import 'saved_data.dart';
+import 'section_heading.dart';
 import 'settings_screen.dart';
 import 'shown_name.dart';
 import 'theme.dart';
@@ -29,6 +31,12 @@ class GroupListScreen extends StatelessWidget {
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
       final texts = AppLocalizations.of(context);
+      final (active, archived) = (
+        savedData.groups.whereNot((group) => group.isArchived),
+        savedData.groups.where((group) => group.isArchived),
+      );
+      Widget tile(Group group) =>
+          _GroupTile(group: group, onTap: () => _openGroup(context, group.id));
       return Scaffold(
         body: SafeArea(
           minimum: paddingWithoutStatusBar,
@@ -71,11 +79,18 @@ class GroupListScreen extends StatelessWidget {
                         : ListView(
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             children: [
-                              for (final group in savedData.groups)
-                                _GroupTile(
-                                  group: group,
-                                  onTap: () => _openGroup(context, group.id),
+                              ...active.map(tile),
+                              if (archived.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    8,
+                                    24,
+                                    8,
+                                    4,
+                                  ),
+                                  child: SectionHeading(title: texts.archived),
                                 ),
+                              ...archived.map(tile),
                             ],
                           ),
                   ),
@@ -163,13 +178,20 @@ class _GroupTile extends StatelessWidget {
       for (final participant in group.participants)
         shownName(participant, group: group, texts: texts),
     ];
-    final yourBalance = group.balanceByParticipantId[group.youId];
+    final yourBalance = group.isArchived
+        ? null
+        : group.balanceByParticipantId[group.youId];
     return AmountTile(
       title: Text(
         group.name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: group.isArchived
+              ? Theme.of(context).colorScheme.onSurfaceVariant
+              : null,
+        ),
       ),
       subtitle: Text(
         names.isEmpty ? texts.noParticipants : names.join(', '),

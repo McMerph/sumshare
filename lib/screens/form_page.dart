@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../l10n/app_localizations.dart';
-import 'ask_first.dart';
+import 'ask_to_discard.dart';
 import 'closes_with_escape.dart';
 import 'column_page.dart';
+import 'keyboard_list.dart';
 import 'problem_text.dart';
 import 'theme.dart';
 
@@ -23,7 +23,7 @@ class FormPage extends StatelessWidget {
 
   final String title;
   final String saveLabel;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
   final bool isSaving;
 
   final bool hasChanges;
@@ -31,6 +31,10 @@ class FormPage extends StatelessWidget {
   final String? problem;
 
   final Widget child;
+
+  bool get _isReadOnly => onSave == null;
+
+  static const _padding = EdgeInsets.fromLTRB(16, 12, 16, 24);
 
   @override
   Widget build(BuildContext context) {
@@ -41,9 +45,11 @@ class FormPage extends StatelessWidget {
       },
       child: CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.enter, control: true):
-              onSave,
-          const SingleActivator(LogicalKeyboardKey.enter, meta: true): onSave,
+          if (onSave case final onSave?) ...{
+            const SingleActivator(LogicalKeyboardKey.enter, control: true):
+                onSave,
+            const SingleActivator(LogicalKeyboardKey.enter, meta: true): onSave,
+          },
         },
         child: ClosesWithEscape(
           child: Scaffold(
@@ -60,7 +66,11 @@ class FormPage extends StatelessWidget {
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
                       actions: [
-                        FilledButton(onPressed: onSave, child: Text(saveLabel)),
+                        if (!_isReadOnly)
+                          FilledButton(
+                            onPressed: onSave,
+                            child: Text(saveLabel),
+                          ),
                       ],
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -71,16 +81,22 @@ class FormPage extends StatelessWidget {
                               child: ProblemText(problem),
                             ),
                           Expanded(
-                            child: SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(
-                                16,
-                                12,
-                                16,
-                                24,
-                              ),
-                              child: child,
-                            ),
+                            child: _isReadOnly
+                                ? KeyboardList(
+                                    autofocus: true,
+                                    padding: _padding,
+                                    children: [
+                                      IgnorePointer(
+                                        child: ExcludeFocus(child: child),
+                                      ),
+                                    ],
+                                  )
+                                : SingleChildScrollView(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    padding: _padding,
+                                    child: child,
+                                  ),
                           ),
                         ],
                       ),
@@ -96,14 +112,7 @@ class FormPage extends StatelessWidget {
   }
 
   Future<void> _askToDiscard(BuildContext context) async {
-    final texts = AppLocalizations.of(context);
-    final discards = await askFirst(
-      context,
-      question: discardQuestion,
-      explanation: texts.typedTextWillBeLost,
-      no: texts.keepEditing,
-      yes: texts.discard,
-    );
+    final discards = await askToDiscard(context, question: discardQuestion);
     if (discards && context.mounted) Navigator.of(context).pop();
   }
 }

@@ -19,11 +19,17 @@ class MemoryStorage implements Storage {
   }
 
   @override
-  Future<void> saveGroup(Group group) async {
+  Future<void> saveGroup(Group group) => saveGroups([group]);
+
+  @override
+  Future<void> saveGroups(List<Group> groups) async {
     await saveDelay;
     if (isBroken) throw Exception('storage is broken');
-    groups = [group, ...groups.where((saved) => saved.id != group.id)]
-      ..sort((first, second) => second.id - first.id);
+    final savedIds = {for (final group in groups) group.id};
+    this.groups = [
+      ...groups,
+      ...this.groups.where((saved) => !savedIds.contains(saved.id)),
+    ]..sort((first, second) => second.id - first.id);
   }
 
   @override

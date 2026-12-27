@@ -1,24 +1,21 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/group.dart';
 import '../domain/refusal.dart';
 import '../l10n/app_localizations.dart';
-import 'amount_format.dart';
-import 'ask_first.dart';
-import 'conversion_examples.dart';
-import 'conversion_rate_field.dart';
-import 'currency_field.dart';
-import 'currency_panel.dart';
-import 'delete_button.dart';
-import 'form_page.dart';
+import 'ask_to_archive.dart';
+import 'ask_to_continue.dart';
+import 'ask_to_delete_group.dart';
+import 'confirm_conversion.dart';
+import 'group_button.dart';
+import 'group_form.dart';
 import 'save_and_close.dart';
 import 'saved_data.dart';
+import 'shown_date.dart';
+import 'typed_group.dart';
 import 'typed_participant.dart';
-import 'typed_participant_list.dart';
-import 'typed_rate.dart';
 
-enum _Problem { notSaved, notDeleted }
+enum _Problem { notSaved, notDeleted, archiveNeedsSaving }
 
 class GroupSettingsScreen extends StatefulWidget {
   const GroupSettingsScreen({
@@ -27,6 +24,7 @@ class GroupSettingsScreen extends StatefulWidget {
     required this.groupId,
     this.addsParticipant = false,
     required this.onDeleted,
+    required this.onContinue,
   });
 
   final SavedData savedData;
@@ -34,220 +32,116 @@ class GroupSettingsScreen extends StatefulWidget {
   final bool addsParticipant;
   final VoidCallback onDeleted;
 
+  final void Function(int withoutId, {required String archiveNote}) onContinue;
+
   @override
   State<GroupSettingsScreen> createState() => _GroupSettingsScreenState();
 }
 
 class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
-  late final _groupAtStart = _latestGroup;
-
-  late final _name = TextEditingController(text: _groupAtStart.name);
-  final _nameFocus = FocusNode();
-  late var _currency = _groupAtStart.currency;
-  final _rate = TypedRate();
-  late final _participants = [
-    for (final participant in _groupAtStart.participants)
-      TypedParticipant(savedId: participant.id, name: participant.name),
-  ];
-  TypedParticipant? _you;
-
-  late final List<Object?> _contentAtStart;
-  var _isNameMissing = false;
-  RefusalReason? _rateProblem;
-  ParticipantProblem? _participantProblem;
+  late final _typed = TypedGroup(_latestGroup);
   _Problem? _problem;
   var _isSaving = false;
 
   Group get _latestGroup => widget.savedData.groupWithId(widget.groupId);
 
-  List<Object?> get _content => [
-    _name.text.trim(),
-    _currency,
-    _you,
-    for (final participant in _participants)
-      if (!participant.isEmptyNewRow) (participant, participant.name),
-  ];
-
   @override
   void initState() {
     super.initState();
-    _you = _participants
-        .where((participant) => participant.savedId == _groupAtStart.youId)
-        .firstOrNull;
-    _contentAtStart = _content;
-    if (widget.addsParticipant) _addParticipant();
+    if (widget.addsParticipant) {
+      _typed.addParticipant();
+      _typed.participants.last.focus.requestFocus();
+    }
   }
 
   @override
   void dispose() {
-    _name.dispose();
-    _nameFocus.dispose();
-    _rate.dispose();
-    for (final participant in _participants) {
-      participant.dispose();
-    }
+    _typed.dispose();
     super.dispose();
   }
 
   void _change([VoidCallback? change]) => setState(() {
     change?.call();
-    _isNameMissing = false;
-    _rateProblem = null;
-    _participantProblem = null;
+    _typed.update();
     _problem = null;
   });
 
-  void _addParticipant() {
-    final participant = TypedParticipant();
-    _change(() => _participants.add(participant));
-    participant.focus.requestFocus();
-  }
+  bool _isInUse(TypedParticipant participant) => switch (participant.savedId) {
+    null => false,
+    final savedId =>
+      _typed.start.isInRecords(savedId) ||
+          _typed.startingBalances.balanceOf(participant) != 0,
+  };
 
-  void _removeParticipant(TypedParticipant participant) {
-    final savedId = participant.savedId;
-    if (savedId != null && _latestGroup.isInRecords(savedId)) {
-      _change();
+  bool _cannotRemoveYet(TypedParticipant participant) =>
+      _typed.hasChanges && _isInUse(participant);
+
+  Future<void> _removeParticipant(TypedParticipant participant) async {
+    if (!_isInUse(participant)) {
+      _change(() => _typed.removeParticipant(participant));
+      return;
+    }
+    _change();
+    final group = _latestGroup;
+    if (_typed.hasChanges || group.participants.length == 1) {
       setState(
-        () => _participantProblem = (
+        () => _typed.participantProblem = (
           participant: participant,
           reason: RefusalReason.participantInUse,
         ),
       );
       return;
     }
-    _change(() {
-      if (participant == _you) _you = null;
-      _participants.remove(participant);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) => participant.dispose());
-  }
-
-  Future<void> _chooseCurrency() async {
-    if (_isSaving) return;
-    final choice = await showCurrencyPanel(context, chosenCode: _currency.code);
-    if (choice == null || choice.code == _currency.code || !mounted) return;
-    final saved = _groupAtStart.currency;
-    _change(() {
-      _currency = choice.code == saved.code ? saved : choice;
-      _rate.start(from: saved, to: _currency);
-    });
-    if (_needsRate) _rate.focus.requestFocus();
-  }
-
-  bool get _needsRate =>
-      _groupAtStart.hasRecords && _currency != _groupAtStart.currency;
-
-  ({String left, String right}) get _unitNames => _rate.unitNames(
-    AppLocalizations.of(context),
-    from: _groupAtStart.currency,
-    to: _currency,
-  );
-
-  bool get _keepsNumbers {
-    final rate = _rate.rate;
-    return rate != null && _groupAtStart.keepsNumbersIn(_currency, rate);
-  }
-
-  Group _inTypedCurrency(Group group) {
-    if (!_needsRate) return group.changeCurrency(_currency);
-    final rate = _rate.rate;
-    if (rate == null) {
-      throw const ChangeRefusedException(RefusalReason.rateNotPositive);
-    }
-    return group.changeCurrency(_currency, rate: rate);
-  }
-
-  Group? get _convertedGroup {
-    try {
-      return _inTypedCurrency(_groupAtStart);
-    } on ChangeRefusedException {
-      return null;
-    }
-  }
-
-  Future<bool> _confirmConversion() {
-    final texts = AppLocalizations.of(context);
-    final (:left, :right) = _unitNames;
-    return askFirst(
+    final withoutId = participant.savedId!;
+    final note = await askToContinue(
       context,
-      question: texts.convertQuestion,
-      explanation: texts.convertExplanation(
-        '1 $left = ${_rate.shownRate} $right',
-      ),
-      no: texts.cancel,
-      yes: texts.convert,
+      group: group,
+      withoutId: withoutId,
     );
-  }
-
-  Group? _typedGroup() {
-    Group group;
-    try {
-      group = _latestGroup.rename(_name.text);
-    } on ChangeRefusedException {
-      setState(() => _isNameMissing = true);
-      _nameFocus.requestFocus();
-      return null;
-    }
-    try {
-      group = _inTypedCurrency(group);
-    } on ChangeRefusedException catch (refusal) {
-      setState(() => _rateProblem = refusal.reason);
-      _rate.focus.requestFocus();
-      return null;
-    }
-    try {
-      group = group.keepParticipants({
-        for (final participant in _participants)
-          ?participant.savedId: participant.name,
-      });
-    } on ChangeRefusedException catch (refusal) {
-      _explain(
-        refusal,
-        _participants.firstWhere(
-          (participant) => participant.savedId == refusal.participantId,
-        ),
-      );
-      return null;
-    }
-    var youId = _you?.savedId;
-    for (final participant in _participants) {
-      if (participant.savedId != null) continue;
-      try {
-        group = group.addParticipant(participant.name);
-      } on ChangeRefusedException catch (refusal) {
-        _explain(refusal, participant);
-        return null;
-      }
-      if (participant == _you) youId = group.participants.last.id;
-    }
-    return group.chooseYou(youId);
-  }
-
-  void _explain(ChangeRefusedException refusal, TypedParticipant participant) {
-    setState(
-      () => _participantProblem = (
-        participant: participant,
-        reason: refusal.reason,
-      ),
-    );
-    participant.focus.requestFocus();
+    if (note == null || !mounted || _isSaving) return;
+    Navigator.of(context).pop();
+    widget.onContinue(withoutId, archiveNote: note);
   }
 
   Future<void> _save() async {
     if (_isSaving) return;
     _change();
-    final group = _typedGroup();
-    if (group == null) return;
-    if (_needsRate && !_latestGroup.convertsExactly(_currency, _rate.rate!)) {
-      final converts = await _confirmConversion();
-      if (!converts || !mounted || _isSaving) return;
+    final checked = _typed.check(_latestGroup);
+    if (checked == null) return;
+    final texts = AppLocalizations.of(context);
+    final converts = await confirmConversion(
+      context,
+      checked.unconverted,
+      typed: _typed,
+    );
+    if (!converts || !mounted || _isSaving) return;
+    await _saveAndClose(checked.converted, message: texts.groupSaved);
+  }
+
+  Future<void> _archive() async {
+    if (_isSaving) return;
+    _change();
+    if (_typed.hasChanges) {
+      setState(() => _problem = _Problem.archiveNeedsSaving);
+      return;
     }
+    final texts = AppLocalizations.of(context);
+    final group = _latestGroup;
+    final note = await askToArchive(context, group);
+    if (note == null || !mounted || _isSaving) return;
+    await _saveAndClose(
+      group.archive(on: today, note: note),
+      message: texts.groupArchived,
+    );
+  }
+
+  Future<void> _saveAndClose(Group group, {required String message}) async {
     setState(() => _isSaving = true);
     final isSaved = await saveAndClose(
       context,
       savedData: widget.savedData,
       group: group,
-      message: AppLocalizations.of(context).groupSaved,
+      message: message,
     );
     if (isSaved || !mounted) return;
     setState(() {
@@ -257,21 +151,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   }
 
   Future<void> _delete() async {
-    final texts = AppLocalizations.of(context);
-    final group = _latestGroup;
-    final deletes = await askFirst(
-      context,
-      question: texts.deleteGroupQuestion(group.name),
-      explanation: switch ((group.expenses.length, group.repayments.length)) {
-        (0, 0) => texts.cannotBeUndone,
-        (final expenseCount, 0) => texts.deletesExpenses(expenseCount),
-        (0, final repaymentCount) => texts.deletesRepayments(repaymentCount),
-        (final expenseCount, final repaymentCount) =>
-          texts.deletesExpensesAndRepayments(expenseCount, repaymentCount),
-      },
-      no: texts.cancel,
-      yes: texts.delete,
-    );
+    final deletes = await askToDeleteGroup(context, _latestGroup);
     if (!deletes || !mounted || _isSaving) return;
     _change();
     setState(() => _isSaving = true);
@@ -291,70 +171,36 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return FormPage(
+    return GroupForm(
+      typed: _typed,
       title: texts.groupSettings,
       saveLabel: texts.save,
       onSave: _save,
       isSaving: _isSaving,
-      hasChanges: !listEquals(_content, _contentAtStart),
       discardQuestion: texts.discardChanges,
       problem: switch (_problem) {
         _Problem.notSaved => texts.groupNotSaved,
         _Problem.notDeleted => texts.groupNotDeleted,
-        null => null,
+        _Problem.archiveNeedsSaving || null => null,
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _name,
-            focusNode: _nameFocus,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (_) => _change(),
-            decoration: InputDecoration(
-              labelText: texts.groupName,
-              errorText: _isNameMissing ? texts.groupNameEmpty : null,
-            ),
-          ),
-          const SizedBox(height: 16),
-          CurrencyField(currency: _currency, onTap: _chooseCurrency),
-          if (_needsRate) ...[
-            const SizedBox(height: 16),
-            ConversionRateField(
-              controller: _rate.controller,
-              focus: _rate.focus,
-              unitNames: _unitNames,
-              problem: switch (_rateProblem) {
-                null => null,
-                RefusalReason.amountTooLarge => texts.rateTooLarge(
-                  AmountFormat(_currency).largest,
-                ),
-                _ => texts.rateNotUsable(_rate.example),
-              },
-              onChanged: _change,
-              onSwap: () => _change(_rate.swap),
-            ),
-            if (_convertedGroup case final converted?)
-              ConversionExamples(
-                before: _groupAtStart,
-                after: converted,
-                keepsNumbers: _keepsNumbers,
-              ),
-          ],
-          const SizedBox(height: 24),
-          TypedParticipantList(
-            participants: _participants,
-            you: _you,
-            problem: _participantProblem,
-            onChanged: _change,
-            onAdd: _addParticipant,
-            onRemove: _removeParticipant,
-            onYouChanged: (participant) => _change(() => _you = participant),
-          ),
-          const SizedBox(height: 16),
-          DeleteButton(label: texts.deleteGroup, onPressed: _delete),
-        ],
-      ),
+      onChanged: _change,
+      onRemove: _removeParticipant,
+      cannotRemoveYet: _cannotRemoveYet,
+      buttons: [
+        GroupButton(
+          label: texts.archiveGroup,
+          onPressed: _archive,
+          looksDisabled: _typed.hasChanges,
+          problem: _problem == _Problem.archiveNeedsSaving
+              ? texts.saveChangesFirst
+              : null,
+        ),
+        GroupButton(
+          label: texts.deleteGroup,
+          onPressed: _delete,
+          isDestructive: true,
+        ),
+      ],
     );
   }
 }

@@ -1540,6 +1540,369 @@ void main() {
     });
   });
 
+  group('starting balances', () {
+    Group started([
+      Map<int, int> startingBalanceByParticipantId = const {
+        alexId: 5000,
+        samId: -1000,
+        joId: -4000,
+      },
+    ]) =>
+        friends(currency: dollars)
+            .setStartingBalances(startingBalanceByParticipantId);
+
+    test('count in balances and suggested repayments', () {
+      final group = started();
+
+      expect(group.balanceByParticipantId, {
+        alexId: 5000,
+        samId: -1000,
+        joId: -4000,
+      });
+      expect(group.suggestedRepayments, [
+        (fromId: joId, toId: alexId, amount: 4000),
+        (fromId: samId, toId: alexId, amount: 1000),
+      ]);
+    });
+
+    test('are added to expenses and repayments', () {
+      final group = started()
+          .spend('Hotel', {samId: 3000})
+          .repay(fromId: joId, toId: alexId, amount: 500);
+
+      expect(group.balanceByParticipantId, {
+        alexId: 3500,
+        samId: 1000,
+        joId: -4500,
+      });
+    });
+
+    test('are not something that was paid or shared', () {
+      expect(started().summaryOf(alexId), (paid: 0, share: 0, balance: 5000));
+    });
+
+    test('are paid back before a repayment is too much', () {
+      expect(
+        started().overpaymentOf(fromId: samId, toId: alexId, amount: 1500),
+        (reason: OverpaymentReason.senderOwesLess, limit: 1000, extra: 500),
+      );
+    });
+
+    test('do not change who is next for a leftover', () {
+      final group = started().spend('Coffee', {alexId: 100});
+
+      expect(group.expenses.single.shareByParticipantId, {
+        alexId: 34,
+        samId: 33,
+        joId: 33,
+      });
+    });
+
+    test('that do not add up to zero are refused', () {
+      expect(
+        () => started({alexId: 5000, samId: -1000, joId: -3999}),
+        isRefused(RefusalReason.startingBalancesNotZero),
+      );
+    });
+
+    test('of someone outside the group are refused', () {
+      expect(
+        () => started({alexId: 5000, 9: -5000}),
+        isRefused(RefusalReason.unknownParticipant),
+      );
+    });
+
+    test('above the largest amount are refused', () {
+      expect(
+        started({alexId: 99999999999999, samId: -99999999999999})
+            .summaryOf(alexId)
+            .balance,
+        99999999999999,
+      );
+      expect(
+        () => started({alexId: 100000000000000, samId: -100000000000000}),
+        isRefused(RefusalReason.amountTooLarge, participantId: alexId),
+      );
+    });
+
+    test('become zero for everyone left out', () {
+      final group = started().setStartingBalances({samId: -10, joId: 10});
+
+      expect(group.balanceByParticipantId, {alexId: 0, samId: -10, joId: 10});
+    });
+
+    test('stay with someone who gets a new name', () {
+      final group = started().renameParticipants({samId: 'Samantha'});
+
+      expect(group.participantWithId(samId).name, 'Samantha');
+      expect(group.summaryOf(samId).balance, -1000);
+    });
+
+    test('keep someone in the group until they are zero', () {
+      expect(
+        () => started().deleteParticipant(samId),
+        isRefused(RefusalReason.participantInUse),
+      );
+      expect(
+        started().setStartingBalances({}).deleteParticipant(samId).namesInOrder,
+        ['Alex', 'Jo'],
+      );
+    });
+
+    group('in another currency', () {
+      Map<int, int> converted(
+        Map<int, int> startingBalanceByParticipantId, {
+        ConversionRate? rate,
+      }) =>
+          started(startingBalanceByParticipantId)
+              .changeCurrency(yen, rate: rate)
+              .balanceByParticipantId;
+
+      test('still add up to zero after rounding', () {
+        expect(
+          converted({alexId: 1002, samId: -501, joId: -501}, rate: rateOf(150)),
+          {alexId: 1504, samId: -752, joId: -752},
+        );
+        expect(
+          converted({alexId: -1002, samId: 501, joId: 501}, rate: rateOf(150)),
+          {alexId: -1504, samId: 752, joId: 752},
+        );
+      });
+
+      test('put the difference on the person who joined first on a tie', () {
+        final group = friends(currency: dollars)
+            .addParticipant('Kim')
+            .addParticipant('Lee')
+            .setStartingBalances({
+              alexId: 501,
+              samId: 501,
+              joId: -334,
+              kimId: -334,
+              5: -334,
+            })
+            .changeCurrency(yen, rate: rateOf(150));
+
+        expect(group.balanceByParticipantId, {
+          alexId: 752,
+          samId: 752,
+          joId: -502,
+          kimId: -501,
+          5: -501,
+        });
+      });
+
+      test('never move a tiny debt to the other side', () {
+        expect(converted({alexId: 2, samId: -1, joId: -1}), {
+          alexId: 2,
+          samId: -1,
+          joId: -1,
+        });
+      });
+
+      test('keep the numbers at a rate of 1', () {
+        expect(converted({alexId: 4500, joId: -4500}), {
+          alexId: 45,
+          samId: 0,
+          joId: -45,
+        });
+      });
+
+      test('are exact only if every balance keeps its value', () {
+        expect(
+          started({alexId: 4500, joId: -4500})
+              .convertsExactly(yen, rateOf(150)),
+          isTrue,
+        );
+        expect(
+          started({alexId: 1002, samId: -501, joId: -501})
+              .convertsExactly(yen, rateOf(150)),
+          isFalse,
+        );
+      });
+
+      test('are refused above the largest amount', () {
+        expect(
+          () => converted({
+            alexId: 99999999999999,
+            joId: -99999999999999,
+          }, rate: rateOf(2)),
+          isRefused(RefusalReason.amountTooLarge),
+        );
+      });
+    });
+  });
+
+  group('an archived group', () {
+    Group flat() =>
+        friends(currency: dollars)
+            .setStartingBalances({alexId: 5000, samId: -5000})
+            .spend('Hotel', {samId: 3000})
+            .repay(fromId: joId, toId: samId, amount: 500);
+
+    test('keeps its balances and records', () {
+      final group = flat().archive(on: friday);
+
+      expect(flat().isArchived, isFalse);
+      expect(group.isArchived, isTrue);
+      expect(group.archivedOn, friday);
+      expect(group.archiveNote, isEmpty);
+      expect(group.balanceByParticipantId, flat().balanceByParticipantId);
+      expect(group.labelsNewestFirst, ['', 'Hotel']);
+    });
+
+    test('can start with a note', () {
+      final group = flat().archive(on: friday, note: ' Moved out ');
+
+      expect(group.archivedOn, friday);
+      expect(group.archiveNote, 'Moved out');
+    });
+
+    test('can have its note changed', () {
+      final group = flat().archive(on: friday).changeArchiveNote(' Moved out ');
+
+      expect(group.archiveNote, 'Moved out');
+      expect(group.changeArchiveNote(' ').archiveNote, isEmpty);
+      expect(
+        () => flat().changeArchiveNote('Moved out'),
+        isRefused(RefusalReason.groupNotArchived),
+      );
+    });
+
+    test('forgets the date and the note when it is not archived anymore', () {
+      final group = flat()
+          .archive(on: friday)
+          .changeArchiveNote('Moved out')
+          .unarchive();
+
+      expect(group.isArchived, isFalse);
+      expect(group.archiveNote, isEmpty);
+      expect(group.rename('House').name, 'House');
+    });
+
+    test('refuses every other change', () {
+      final group = flat().archive(on: friday);
+      final changes = <String, Group Function(Group group)>{
+        'its name': (group) => group.rename('House'),
+        'its currency': (group) => group.changeCurrency(yen),
+        'a new participant': (group) => group.addParticipant('Kim'),
+        'the name of a participant': (group) =>
+            group.renameParticipants({samId: 'Samuel'}),
+        'the participants it keeps': (group) =>
+            group.keepParticipants({alexId: 'Alex', samId: 'Sam', joId: 'Joe'}),
+        '"you"': (group) => group.chooseYou(joId),
+        'its starting balances': (group) => group.setStartingBalances({}),
+        'a new expense': (group) => group.spend('Taxi', {alexId: 900}),
+        'an expense': (group) => group.editExpense(
+          1,
+          title: 'Hostel',
+          date: friday,
+          note: '',
+          contributions: const [Contribution(payerId: samId, amount: 3000)],
+          sharedByIds: everyoneIds,
+        ),
+        'a deleted expense': (group) => group.deleteExpense(1),
+        'a new repayment': (group) =>
+            group.repay(fromId: joId, toId: alexId, amount: 100),
+        'a repayment': (group) =>
+            group.changeRepayment(2, fromId: joId, toId: samId, amount: 600),
+        'a deleted repayment': (group) => group.deleteRepayment(2),
+        'the order of its records': (group) => group.moveRecord(1, toIndex: 0),
+        'its archive date': (group) => group.archive(on: thursday),
+      };
+
+      for (final MapEntry(key: what, value: change) in changes.entries) {
+        expect(
+          () => change(group),
+          isRefused(RefusalReason.groupArchived),
+          reason: what,
+        );
+      }
+    });
+
+    test('refuses to lose a participant', () {
+      final group = friends().archive(on: friday);
+
+      expect(
+        () => group.deleteParticipant(samId),
+        isRefused(RefusalReason.groupArchived),
+      );
+    });
+  });
+
+  group('continuing without a participant', () {
+    Group samOwes(int amount) =>
+        friends(currency: dollars)
+            .setStartingBalances({alexId: amount, samId: -amount, joId: 0});
+
+    Group samIsNext(Group group) =>
+        group.spend('Coffee', {alexId: 501, joId: 500}, {alexId, joId});
+
+    Group joIsNext(Group group) =>
+        samIsNext(group).spend('Tea', {samId: 501, joId: 500}, {samId, joId});
+
+    for (final (name, group, shares, nextId) in [
+      ('a debt', samOwes(1000), {alexId: -500, joId: -500}, alexId),
+      ('what they are owed', samOwes(-1000), {alexId: 500, joId: 500}, alexId),
+      ('a zero balance', samOwes(0), {alexId: 0, joId: 0}, alexId),
+      (
+        'a leftover on Alex’s turn',
+        samOwes(1001),
+        {alexId: -501, joId: -500},
+        joId,
+      ),
+      (
+        'a leftover on Jo’s turn',
+        joIsNext(samOwes(1001)),
+        {alexId: -500, joId: -501},
+        alexId,
+      ),
+      (
+        'a leftover on their own turn',
+        samIsNext(samOwes(1001)),
+        {alexId: -500, joId: -501},
+        alexId,
+      ),
+    ]) {
+      test('shares $name among the others', () {
+        final shared = group.shareOfBalance(samId);
+
+        expect(shared.shareByParticipantId, shares);
+        expect(shared.nextForLeftoverId, nextId);
+      });
+    }
+
+    test('starts a new group from the current balances', () {
+      final flat = friends(currency: dollars)
+          .rename('Flat')
+          .chooseYou(alexId)
+          .setStartingBalances({alexId: 5000, samId: -1000, joId: -4000})
+          .spend('Groceries', {samId: 3000});
+      final group = flat.continueWithout(samId, newGroupId: 7);
+
+      expect(flat.balanceByParticipantId, {
+        alexId: 4000,
+        samId: 1000,
+        joId: -5000,
+      });
+      expect(group.id, 7);
+      expect(group.name, 'Flat');
+      expect(group.currency, dollars);
+      expect(group.youId, alexId);
+      expect(group.namesInOrder, ['Alex', 'Jo']);
+      expect(group.balanceByParticipantId, {alexId: 4500, joId: -4500});
+      expect(group.hasRecords, isFalse);
+      expect(group.isArchived, isFalse);
+    });
+
+    test('leaves nobody as “You” if they were “You”', () {
+      final group = samOwes(1000)
+          .chooseYou(samId)
+          .continueWithout(samId, newGroupId: 7);
+
+      expect(group.youId, isNull);
+    });
+  });
+
   group('deleting a participant', () {
     test('works for someone added by mistake', () {
       final group = roadTrip().addParticipant('Kim').deleteParticipant(kimId);

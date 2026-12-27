@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 Future<bool> askFirst(
   BuildContext context, {
   required String question,
-  required String explanation,
+  String? explanation,
+  List<Widget> details = const [],
   required String no,
   required String yes,
 }) async {
@@ -12,7 +13,11 @@ Future<bool> askFirst(
     builder: (context) => AlertDialog(
       scrollable: true,
       title: Text(question),
-      content: Text(explanation),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [if (explanation != null) Text(explanation), ...details],
+      ),
       actions: [
         TextButton(
           autofocus: true,

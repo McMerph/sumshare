@@ -8,10 +8,13 @@ enum RefusalReason {
   amountNotPositive,
   unknownParticipant,
   participantInUse,
+  startingBalancesNotZero,
   rateNotPositive,
   amountTooLarge,
   repaidThemselves,
   unknownRecord,
+  groupArchived,
+  groupNotArchived,
 }
 
 class ChangeRefusedException implements Exception {

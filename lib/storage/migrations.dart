@@ -105,4 +105,18 @@ final migrations = SqliteMigrations()
         ) STRICT, WITHOUT ROWID
       ''');
     }),
+  )
+  ..add(
+    SqliteMigration(5, (transaction) async {
+      await transaction.execute(
+        'ALTER TABLE participants '
+        'ADD COLUMN starting_balance INTEGER NOT NULL DEFAULT 0',
+      );
+      await transaction.execute(
+        'ALTER TABLE groups ADD COLUMN archived_on TEXT',
+      );
+      await transaction.execute(
+        "ALTER TABLE groups ADD COLUMN archive_note TEXT NOT NULL DEFAULT ''",
+      );
+    }),
   );

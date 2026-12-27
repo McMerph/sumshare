@@ -1,136 +1,88 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/group.dart';
 import '../domain/group_currency.dart';
-import '../domain/refusal.dart';
 import '../l10n/app_localizations.dart';
-import 'currency_field.dart';
-import 'currency_panel.dart';
-import 'form_page.dart';
+import 'confirm_conversion.dart';
+import 'group_form.dart';
 import 'group_screen.dart';
 import 'region_currency.dart';
 import 'saved_data.dart';
-import 'typed_participant.dart';
-import 'typed_participant_list.dart';
+import 'shown_date.dart';
+import 'typed_group.dart';
+
+typedef ContinuedGroup = ({int oldGroupId, int withoutId, String archiveNote});
 
 class NewGroupScreen extends StatefulWidget {
-  const NewGroupScreen({super.key, required this.savedData});
+  const NewGroupScreen({super.key, required this.savedData, this.continued});
 
   final SavedData savedData;
+
+  final ContinuedGroup? continued;
 
   @override
   State<NewGroupScreen> createState() => _NewGroupScreenState();
 }
 
 class _NewGroupScreenState extends State<NewGroupScreen> {
-  final _name = TextEditingController();
-  final _nameFocus = FocusNode();
-  late final _participants = [
-    TypedParticipant(name: widget.savedData.lastYouName ?? ''),
-    TypedParticipant(),
-  ];
-  late TypedParticipant? _you = _participants.first;
-  GroupCurrency _currency = regionCurrency?.forGroup ?? noCurrency;
-
-  late final List<Object?> _contentAtStart;
-  var _isNameMissing = false;
-  ParticipantProblem? _participantProblem;
+  late final _typed = switch (widget.continued) {
+    null => TypedGroup.withEmptyRows(
+      Group(
+        id: widget.savedData.nextGroupId,
+        name: '',
+        currency: regionCurrency?.forGroup ?? noCurrency,
+      ),
+      yourName: widget.savedData.lastYouName ?? '',
+    ),
+    (:final oldGroupId, :final withoutId, archiveNote: _) => _continue(
+      widget.savedData.groupWithId(oldGroupId),
+      withoutId: withoutId,
+    ),
+  };
   var _hasSaveFailed = false;
   var _isSaving = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _contentAtStart = _content;
-  }
+  TypedGroup _continue(Group group, {required int withoutId}) => TypedGroup(
+    group.continueWithout(withoutId, newGroupId: widget.savedData.nextGroupId),
+    nextForLeftoverId: group.shareOfBalance(withoutId).nextForLeftoverId,
+  );
 
   @override
   void dispose() {
-    _name.dispose();
-    _nameFocus.dispose();
-    for (final participant in _participants) {
-      participant.dispose();
-    }
+    _typed.dispose();
     super.dispose();
   }
 
-  List<Object?> get _content => [
-    _name.text.trim(),
-    _currency,
-    _you,
-    for (final participant in _participants)
-      if (!participant.isEmptyNewRow) (participant, participant.name),
-  ];
-
   void _change([VoidCallback? change]) => setState(() {
     change?.call();
-    _isNameMissing = false;
-    _participantProblem = null;
+    _typed.update();
     _hasSaveFailed = false;
   });
-
-  void _addParticipant() {
-    final participant = TypedParticipant();
-    _change(() => _participants.add(participant));
-    participant.focus.requestFocus();
-  }
-
-  void _removeParticipant(TypedParticipant participant) {
-    _change(() {
-      if (participant == _you) _you = null;
-      _participants.remove(participant);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) => participant.dispose());
-  }
-
-  Future<void> _chooseCurrency() async {
-    if (_isSaving) return;
-    final choice = await showCurrencyPanel(context, chosenCode: _currency.code);
-    if (choice != null && mounted) _change(() => _currency = choice);
-  }
-
-  Group? _typedGroup() {
-    Group group;
-    try {
-      group = Group.create(
-        id: widget.savedData.nextGroupId,
-        name: _name.text,
-        currency: _currency,
-      );
-    } on ChangeRefusedException {
-      setState(() => _isNameMissing = true);
-      _nameFocus.requestFocus();
-      return null;
-    }
-    for (final participant in _participants) {
-      try {
-        group = group.addParticipant(participant.name);
-      } on ChangeRefusedException catch (refusal) {
-        setState(
-          () => _participantProblem = (
-            participant: participant,
-            reason: refusal.reason,
-          ),
-        );
-        participant.focus.requestFocus();
-        return null;
-      }
-      if (participant == _you) {
-        group = group.chooseYou(group.participants.last.id);
-      }
-    }
-    return group;
-  }
 
   Future<void> _create() async {
     if (_isSaving) return;
     _change();
-    final group = _typedGroup();
-    if (group == null) return;
+    final checked = _typed.check(_typed.start);
+    if (checked == null) return;
+    final converts = await confirmConversion(
+      context,
+      checked.unconverted,
+      typed: _typed,
+    );
+    if (!converts || !mounted || _isSaving) return;
     setState(() => _isSaving = true);
     try {
-      await widget.savedData.saveGroup(group);
+      await widget.savedData.saveGroups([
+        checked.converted,
+        if (widget.continued case (
+          :final oldGroupId,
+          withoutId: _,
+          :final archiveNote,
+        ))
+          widget.savedData
+              .groupWithId(oldGroupId)
+              .archive(on: today, note: archiveNote),
+      ]);
     } on Exception {
       if (!mounted) return;
       setState(() {
@@ -140,59 +92,33 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       return;
     }
     if (!mounted) return;
-    await Navigator.of(context).pushReplacement(
+    await Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (context) =>
-            GroupScreen(savedData: widget.savedData, groupId: group.id),
+        builder: (context) => GroupScreen(
+          savedData: widget.savedData,
+          groupId: checked.converted.id,
+        ),
       ),
+      (route) => route.isFirst,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return FormPage(
+    return GroupForm(
+      typed: _typed,
       title: texts.newGroup,
       saveLabel: texts.create,
       onSave: _create,
       isSaving: _isSaving,
-      hasChanges: !listEquals(_content, _contentAtStart),
       discardQuestion: texts.discardGroup,
       problem: _hasSaveFailed ? texts.groupNotSaved : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            controller: _name,
-            focusNode: _nameFocus,
-            autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
-            textInputAction: TextInputAction.next,
-            onChanged: (_) => _change(),
-            onEditingComplete: () => _participants.isEmpty
-                ? _nameFocus.nextFocus()
-                : _participants.first.focus.requestFocus(),
-            decoration: InputDecoration(
-              labelText: texts.groupName,
-              hintText: texts.groupNameExample,
-              floatingLabelBehavior: FloatingLabelBehavior.always,
-              errorText: _isNameMissing ? texts.groupNameEmpty : null,
-            ),
-          ),
-          const SizedBox(height: 16),
-          CurrencyField(currency: _currency, onTap: _chooseCurrency),
-          const SizedBox(height: 24),
-          TypedParticipantList(
-            participants: _participants,
-            you: _you,
-            problem: _participantProblem,
-            onChanged: _change,
-            onAdd: _addParticipant,
-            onRemove: _removeParticipant,
-            onYouChanged: (participant) => _change(() => _you = participant),
-          ),
-        ],
-      ),
+      onChanged: _change,
+      onRemove: (participant) =>
+          _change(() => _typed.removeParticipant(participant)),
+      isNew: true,
+      focusesName: widget.continued == null,
     );
   }
 }

@@ -7,6 +7,10 @@ import 'package:sumshare/screens/typed_participant_list.dart';
 import 'expense_actions.dart';
 
 const nameRepeated = 'Someone else has this name. Change one of them.';
+const cannotBeRemoved =
+    'This person has expenses, repayments, or a starting balance, so they '
+    'can’t be removed.';
+const saveChangesFirst = 'Save your changes first.';
 
 Future<void> openGroupSettings(WidgetTester tester) =>
     tapOn(tester, find.byTooltip('Group settings'));
@@ -46,7 +50,12 @@ Finder youButton(int position) => find
 
 void expectYou(WidgetTester tester, List<bool> isYouByPosition) => expect(
   tester
-      .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+      .widgetList<ChoiceChip>(
+        find.descendant(
+          of: find.byType(TypedParticipantList),
+          matching: find.byType(ChoiceChip),
+        ),
+      )
       .map((button) => button.selected),
   isYouByPosition,
 );

@@ -21,7 +21,7 @@ class RecordsView extends StatefulWidget {
   final Group group;
   final int? openRecordId;
   final ValueChanged<GroupRecord> onOpen;
-  final void Function(int recordId, int toIndex) onMove;
+  final void Function(int recordId, int toIndex)? onMove;
 
   @override
   State<RecordsView> createState() => _RecordsViewState();
@@ -48,7 +48,7 @@ class _RecordsViewState extends State<RecordsView> {
   }
 
   void _moveWithKeyboard(int recordId, int toIndex) {
-    widget.onMove(recordId, toIndex);
+    widget.onMove!(recordId, toIndex);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final tile = _tileKeyByRecordId[recordId]!.currentContext;
       if (tile == null) return;
@@ -119,13 +119,14 @@ class _RecordsViewState extends State<RecordsView> {
                       onTap: () => widget.onOpen(record),
                       indexInDay: index,
                       countInDay: records.length,
-                      onMove: (toIndex) =>
-                          _moveWithKeyboard(record.id, toIndex),
+                      onMove: widget.onMove == null
+                          ? null
+                          : (toIndex) => _moveWithKeyboard(record.id, toIndex),
                       canStartDrag: () => _controller.draggedDay == null,
                     );
                   },
                   onReorderItem: (index, toIndex) =>
-                      widget.onMove(records[index].id, toIndex),
+                      widget.onMove!(records[index].id, toIndex),
                   proxyDecorator: (child, _, _) => DraggedTile(
                     controller: _controller,
                     dayContext: dayContext,

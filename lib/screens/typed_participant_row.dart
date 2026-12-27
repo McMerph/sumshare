@@ -18,6 +18,7 @@ class TypedParticipantRow extends StatelessWidget {
     required this.onChanged,
     required this.onSubmitted,
     required this.onRemove,
+    required this.removeLooksDisabled,
     required this.onYouChanged,
   });
 
@@ -28,6 +29,7 @@ class TypedParticipantRow extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback? onSubmitted;
   final VoidCallback onRemove;
+  final bool removeLooksDisabled;
   final ValueChanged<bool> onYouChanged;
 
   @override
@@ -89,6 +91,9 @@ class TypedParticipantRow extends StatelessWidget {
                 tooltip: participant.name.isEmpty
                     ? texts.removeParticipant
                     : texts.removeNamedParticipant(participant.name),
+                color: removeLooksDisabled
+                    ? Theme.of(context).disabledColor
+                    : null,
                 icon: const Icon(Icons.close),
               ),
             ],

@@ -209,10 +209,15 @@ class _RepaymentScreenState extends State<RepaymentScreen> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final isNew = widget.repaymentId == null;
+    final isReadOnly = _groupAtStart.isArchived;
     return FormPage(
-      title: isNew ? texts.newRepayment : texts.editRepayment,
+      title: isReadOnly
+          ? texts.repayment
+          : isNew
+          ? texts.newRepayment
+          : texts.editRepayment,
       saveLabel: texts.save,
-      onSave: _save,
+      onSave: isReadOnly ? null : _save,
       isSaving: _isSaving,
       hasChanges: !listEquals(_content, _contentAtStart),
       discardQuestion: isNew ? texts.discardRepayment : texts.discardChanges,
@@ -260,20 +265,25 @@ class _RepaymentScreenState extends State<RepaymentScreen> {
                   ],
                 ),
               ),
-              IconButton(
-                onPressed: _changeDirection,
-                tooltip: texts.changeDirection,
-                icon: const Icon(Icons.swap_vert),
-              ),
+              if (!isReadOnly)
+                IconButton(
+                  onPressed: _changeDirection,
+                  tooltip: texts.changeDirection,
+                  icon: const Icon(Icons.swap_vert),
+                ),
             ],
           ),
           const SizedBox(height: 16),
           FieldAndDate(
-            field: NoteField(controller: _note, onChanged: _change),
+            field: NoteField(
+              controller: _note,
+              showsAllLines: isReadOnly,
+              onChanged: _change,
+            ),
             date: _date,
             onDateChosen: (date) => _change(() => _date = date),
           ),
-          if (widget.repaymentId case final id?) ...[
+          if (widget.repaymentId case final id? when !isReadOnly) ...[
             const SizedBox(height: 16),
             DeleteButton(
               label: texts.deleteRepayment,

@@ -45,9 +45,11 @@ class SavedData extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveGroup(Group group) => _afterOtherSaves(() async {
-    await _storage!.saveGroup(group);
-    _show(group);
+  Future<void> saveGroup(Group group) => saveGroups([group]);
+
+  Future<void> saveGroups(List<Group> groups) => _afterOtherSaves(() async {
+    await _storage!.saveGroups(groups);
+    _show(groups);
   });
 
   Future<void> deleteGroup(int groupId) => _afterOtherSaves(() async {
@@ -61,11 +63,11 @@ class SavedData extends ChangeNotifier {
         final before = groupOrNullWithId(groupId);
         if (before == null) return;
         final moved = before.moveRecord(recordId, toIndex: toIndex);
-        _show(moved);
+        _show([moved]);
         try {
           await _storage!.saveGroup(moved);
         } on Exception {
-          _show(before);
+          _show([before]);
           rethrow;
         }
       });
@@ -76,11 +78,12 @@ class SavedData extends ChangeNotifier {
     return saving;
   }
 
-  void _show(Group group) {
-    final isNew = groups.every((saved) => saved.id != group.id);
+  void _show(List<Group> changed) {
+    final changedById = {for (final group in changed) group.id: group};
     groups = List.unmodifiable([
-      if (isNew) group,
-      for (final saved in groups) saved.id == group.id ? group : saved,
+      for (final group in changed)
+        if (groupOrNullWithId(group.id) == null) group,
+      for (final saved in groups) changedById[saved.id] ?? saved,
     ]);
     notifyListeners();
   }

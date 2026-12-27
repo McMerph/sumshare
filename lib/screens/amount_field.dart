@@ -6,11 +6,12 @@ import 'amount_format.dart';
 /// Shows separators only while nobody types in it. During typing, a comma meant
 /// as a decimal point could be mistaken for an added separator.
 class AmountField {
-  AmountField(this._amounts) {
+  AmountField(this._amounts, {this.showsAllDecimals = false}) {
     focus.addListener(_focusChanged);
   }
 
   final AmountFormat _amounts;
+  final bool showsAllDecimals;
   final controller = TextEditingController();
   final focus = FocusNode();
 
@@ -26,7 +27,9 @@ class AmountField {
     return null;
   }
 
-  void show(int amount) => controller.text = _amounts.formatForField(amount);
+  void show(int amount) => controller.text = showsAllDecimals
+      ? _amounts.formatNumber(amount)
+      : _amounts.formatForField(amount);
 
   void showKeyboard() => focus.context
       ?.findAncestorStateOfType<EditableTextState>()
