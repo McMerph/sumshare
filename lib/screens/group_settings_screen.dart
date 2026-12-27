@@ -54,18 +54,12 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
 
   Group get _latestGroup => widget.savedData.groupWithId(widget.groupId);
 
-  Iterable<TypedParticipant> get _participantsToSave => _participants.where(
-    (participant) => !participant.isEmptyNewRow || participant == _you,
-  );
-
   List<Object?> get _content => [
     _name.text.trim(),
     _currency,
-    for (final participant in _participantsToSave) ...[
-      participant.savedId,
-      participant.name,
-      participant == _you,
-    ],
+    _you,
+    for (final participant in _participants)
+      if (!participant.isEmptyNewRow) (participant, participant.name),
   ];
 
   @override
@@ -150,7 +144,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
       return null;
     }
     var youId = _you?.savedId;
-    for (final participant in _participantsToSave) {
+    for (final participant in _participants) {
       if (participant.savedId != null) continue;
       try {
         group = group.addParticipant(participant.name);
