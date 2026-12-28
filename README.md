@@ -62,4 +62,6 @@ If you’ve run into a tricky expense split, open a GitHub issue with a worked e
 
 ## License
 
-We plan to release the app under an open-source license. We haven’t chosen the license yet.
+SumShare is released under the [MIT License](LICENSE). You can use, change, and share it, and even sell your own version, as long as you keep the copyright and license notice.
+
+The currency data in [`lib/currencies/currency_data.dart`](lib/currencies/currency_data.dart) comes from Unicode CLDR and keeps its own [Unicode License](https://www.unicode.org/license.txt).
