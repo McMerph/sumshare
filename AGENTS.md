@@ -4,7 +4,7 @@ Follow `CODING_STANDARDS.md` when writing or reviewing code.
 
 ## Platforms
 
-Every feature must work on Android, iOS, macOS, and Windows in current Chrome, Edge, Safari, and Firefox wherever those browsers are available. Pick packages that support all four platforms and browsers.
+Every feature must work on Android, iOS, macOS, and Windows in Chrome, Edge, Safari, and Firefox wherever those browsers are available. Support the versions under `browserslist` in `apps/web/package.json` and newer. Pick packages that support all four platforms and browsers.
 
 ## Verifying
 

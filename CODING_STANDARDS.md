@@ -8,7 +8,18 @@ These rules apply when writing or reviewing code, including tests. Use Prettier,
 - Storage and screens build on the domain. They never calculate shares, balances, or suggested repayments themselves.
 - Use the terms from `GLOSSARY.md` in names, tests, and messages.
 - Use full words in names, even in loops and one-line functions: `contribution`, not `c`.
+- Start a function's name with a verb, such as `getSavedLanguage`. Name a value after what it is, such as `savedLanguage`.
 - Name a map after its values and keys, such as `shareByParticipantId`, unless the code around it makes them obvious. End the name of an id with `Id`, such as `payerId`.
+
+## TypeScript
+
+- Let TypeScript infer types, including what a function returns. Write a type only where it can't infer the right one, such as for a parameter or a recursive function. Never use `any`.
+- Check a literal with `satisfies`, so that it keeps its exact type.
+- Write a type in place if it's used once. Export only what another file uses.
+- Give a result a name when the call doesn't show what it returns: `const isSaved = saveLanguage(choice)`, then `if (isSaved)`.
+- Use `SCREAMING_SNAKE_CASE` for a constant with a single value, such as `MAXIMUM_NAME_LENGTH`. Use `camelCase` for arrays and objects.
+- Build a value from an array with `map`, `filter`, `flatMap`, `some`, or `reduce`. Don't fill a variable from `forEach`.
+- Prefer removing a branch to adding a flag.
 
 ## SvelteKit
 
@@ -20,9 +31,13 @@ Follow [SvelteKit's project structure](https://svelte.dev/docs/kit/project-struc
 
 ### Effect
 
-- Use Effect for work that touches the world outside our code and can wait or fail, such as saving a group. Use ordinary functions for calculations, such as splitting an expense.
+- Use Effect for work outside our code, such as storage or the network, if at least one of these is true. Saving a group is an example.
+  - It has to wait, such as for a lock or a server.
+  - It has several steps that can fail.
+  - The caller must tell its failures apart.
+- Otherwise use an ordinary function with `try` and `catch`. Saving the language is one instant step, and the caller only needs to know whether it worked.
+- Use ordinary functions for calculations, such as splitting an expense.
 - Return a `Result` from a rule that can refuse a change, so that a caller can't forget the refusal. Don't throw for it.
-- Describe saved data once with `Schema` in the domain, and take its TypeScript type from there. Give each kind of id its own type.
 - Pass new ids and today's date into the expense rules.
 - Keep Effect behind the storage interface, and run it in one place there. Screens receive plain TypeScript results, never run an Effect, and show success only after a write succeeds.
 
@@ -41,6 +56,8 @@ Follow [SvelteKit's project structure](https://svelte.dev/docs/kit/project-struc
 
 - Write a comment only for something the code can't show, such as a hidden trap, a limit set by an outside tool, or the reason for a surprising choice. If a reader would understand the code correctly without the comment, delete it.
 - Before writing a comment, try a clearer name or type.
+- If removing a line would break something without any error or failing test, say in a comment what depends on it.
+- Describe how the code works now. Git keeps what changed.
 - In a review, list every comment the change adds, with the mistake someone would make without it. Delete the ones that have no such mistake.
 
 ## Screens
@@ -57,7 +74,11 @@ Follow [SvelteKit's project structure](https://svelte.dev/docs/kit/project-struc
 
 - Write tests in English and run the app in English by default. Test each behavior in one language only. Switch languages only when testing language selection itself. Don't test translations.
 - Use test-driven development (TDD): write a failing test, then the code that makes it pass.
-- Name a test after what should happen.
+- Name a test after what should happen. Check one behavior in each test, except in a journey.
+- Break the code to see its test fail. A test that still passes checks nothing.
+- Test what the code does now. When you remove a feature, remove its tests, and don't test that it's gone.
+- Replace only the parts a test needs to control, such as storage that fails.
+- Name a result after what it contains, such as `suggestedRepayments`, not `result`.
 - Order tests as arrange, act, assert (AAA). A journey can repeat the act and assert steps. Put a blank line before checks and don't label the parts with comments.
 - Test behavior through public interfaces.
 - Test plain TypeScript with Vitest in Node.js. Test Svelte components in Vitest Browser Mode through the controls people use. Use Playwright for journeys through the production build.

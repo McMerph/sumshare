@@ -4,7 +4,7 @@ Date: 2026-12-29
 
 Supersedes [Use Flutter for all four platforms](0001-flutter-for-all-four-platforms.md).
 
-Publishing through app stores would keep us from reaching everyone on Android and iOS. A web address lets people open SumShare on Android, iOS, macOS, and Windows without installing anything. We support current Chrome, Edge, Safari, and Firefox.
+Publishing through app stores would keep us from reaching everyone on Android and iOS. A web address lets people open SumShare on Android, iOS, macOS, and Windows without installing anything. We support Chrome, Edge, Safari, and Firefox from the versions under `browserslist` in [package.json](../../apps/web/package.json).
 
 ## One static build
 

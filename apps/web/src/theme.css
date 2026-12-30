@@ -1,0 +1,67 @@
+@import '@fontsource-variable/roboto';
+@import 'm3-svelte/etc/styles.css';
+
+/* m3-svelte's controls get their height from this. Without it, they shrink but the build still passes. */
+@function --m3-density(--size) {
+  result: var(--size);
+}
+
+:root {
+  color-scheme: light dark;
+  --m3-font: 'Roboto Variable', system-ui, sans-serif;
+  --m3c-primary: light-dark(#0f3d3e, #ffcc5c);
+  --m3c-on-primary: light-dark(#fff, #0f3d3e);
+  --m3c-secondary: light-dark(#1b7f7a, #ffcc5c);
+  --m3c-surface: light-dark(#fff, #0d2a2b);
+  --m3c-on-surface: light-dark(#0f3d3e, #eaf4f1);
+  --m3c-on-surface-variant: light-dark(#52716f, #9dbab6);
+  --m3c-surface-container-low: light-dark(#f3f7f6, #0a2223);
+  --m3c-surface-container-high: light-dark(#fff, #123334);
+  --m3c-surface-container-highest: light-dark(#eef4f2, #173a3b);
+  --m3c-outline: var(--m3c-on-surface-variant);
+  --m3c-outline-variant: light-dark(#d5e2df, #24494a);
+  --m3c-error: light-dark(#a8321a, #ff9d85);
+
+  background: var(--m3c-surface);
+  color: var(--m3c-on-surface);
+  font: 1rem/1.5 var(--m3-font);
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 35rem;
+  margin-inline: auto;
+  padding: 12px 16px 24px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+}
+
+header > * {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+header h1 {
+  flex: 1 1 min-content;
+}
+
+h1 {
+  margin: 0;
+  font: 400 1.375rem/1.3 var(--m3-font);
+}
+
+:focus-visible {
+  outline: 2px solid var(--m3c-secondary);
+  outline-offset: 2px;
+}
