@@ -9,6 +9,7 @@ export default defineConfig({
   retries: 0,
   use: {
     baseURL,
+    locale: 'en-US',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

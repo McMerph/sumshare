@@ -1,2 +1,5 @@
 pnpm-lock.yaml
 *.md
+apps/web/src/paraglide/
+apps/web/project.inlang/.meta.json
+apps/web/project.inlang/cache/

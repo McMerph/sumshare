@@ -2,7 +2,9 @@
 
 SumShare is a web app for splitting expenses. Track who paid, how much each person owes, and how to settle up after a trip, a shared meal, or a month of household bills.
 
-**Project status** — You can [run the app locally](#run-it-from-source). It opens on an empty Groups screen. Creating groups, sharing costs, and working offline are still in development.
+**Project status** — You can [run the app locally](#run-it-from-source). It opens on an empty Groups screen and follows your device’s light or dark theme. Use the gear to choose English or Russian, or leave “Default” selected to follow your browser’s language. Creating groups, sharing costs, and working offline are still in development.
+
+SumShare supports Chrome and Edge 132, Firefox 147, Safari 18, iOS 18, and newer versions.
 
 ## How it works
 
@@ -51,10 +53,10 @@ pnpm verify
 
 `pnpm verify` runs these steps in order. You can also run them individually.
 
-1. `pnpm check` runs Prettier, ESLint, and svelte-check.
-2. `pnpm test` runs Vitest in Node.js and Chromium.
+1. `pnpm check` runs Prettier, checks for missing or empty translations, and runs ESLint and svelte-check. ESLint also reports many functions that the oldest supported browsers don’t have.
+2. `pnpm test` runs Vitest in Node.js and Chromium, including Guidepup’s virtual screen reader.
 3. `pnpm build` creates a fresh production build.
-4. `pnpm test:e2e` runs Playwright against the last build in Chromium, Firefox, and WebKit.
+4. `pnpm test:e2e` runs Playwright against the last build in Chromium, Firefox, and WebKit, including accessibility checks with axe-core.
 
 ## Get involved
 
