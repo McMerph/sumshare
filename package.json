@@ -1,0 +1,18 @@
+{
+  "name": "sumshare",
+  "private": true,
+  "packageManager": "pnpm@12.31.0",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "preview": "pnpm --filter web preview",
+    "check": "prettier --check . && pnpm --filter web check",
+    "test": "pnpm --filter web test",
+    "test:e2e": "pnpm --filter web test:e2e"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "svelte": "^5.63.0"
+  }
+}
