@@ -55,10 +55,10 @@ Follow [SvelteKit's project structure](https://svelte.dev/docs/kit/project-struc
 
 ## Tests
 
-- Use only English in tests, for names, typed text, and the app's language. Don't test translations.
+- Write tests in English and run the app in English by default. Test each behavior in one language only. Switch languages only when testing language selection itself. Don't test translations.
 - Use test-driven development (TDD): write a failing test, then the code that makes it pass.
 - Name a test after what should happen.
-- Order each test as arrange, act, assert (AAA). Put a blank line before the checks, and don't label the parts with comments.
+- Order tests as arrange, act, assert (AAA). A journey can repeat the act and assert steps. Put a blank line before checks and don't label the parts with comments.
 - Test behavior through public interfaces.
 - Test plain TypeScript with Vitest in Node.js. Test Svelte components in Vitest Browser Mode through the controls people use. Use Playwright for journeys through the production build.
 - Test input variations where the rule lives. On a screen, test only that the rule is connected.

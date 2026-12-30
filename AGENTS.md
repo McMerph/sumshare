@@ -8,9 +8,7 @@ Every feature must work on Android, iOS, macOS, and Windows in current Chrome, E
 
 ## Verifying
 
-From the repository root, run `pnpm check`, `pnpm test`, `pnpm build`, and `pnpm test:e2e` before calling a change done. See the [README](README.md#run-it-from-source) for setup. Rebuild after changing the app because Playwright serves the files in `apps/web/build/`.
-
-Every push runs the same checks. Vitest runs TypeScript tests in Node.js and component tests in Chromium. Playwright tests the same production build in Chromium and Firefox on Ubuntu and WebKit on macOS. Keep retries off.
+Run `pnpm verify` from the repository root before calling a change done. See the [README](README.md#run-it-from-source) for setup. Keep retries off.
 
 ## Agent skills
 
