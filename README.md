@@ -46,13 +46,15 @@ Install the test browsers once and again after updating Playwright. On Linux, ad
 
 ```sh
 pnpm --filter web exec playwright install chromium firefox webkit
-pnpm check
-pnpm test
-pnpm build
-pnpm test:e2e
+pnpm verify
 ```
 
-`pnpm check` runs Prettier, ESLint, and svelte-check. `pnpm test` runs Vitest in Node.js and Chromium. `pnpm test:e2e` runs Playwright against the last build in Chromium, Firefox, and WebKit.
+`pnpm verify` runs these steps in order. You can also run them individually.
+
+1. `pnpm check` runs Prettier, ESLint, and svelte-check.
+2. `pnpm test` runs Vitest in Node.js and Chromium.
+3. `pnpm build` creates a fresh production build.
+4. `pnpm test:e2e` runs Playwright against the last build in Chromium, Firefox, and WebKit.
 
 ## Get involved
 

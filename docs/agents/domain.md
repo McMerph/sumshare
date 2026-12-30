@@ -1,6 +1,6 @@
 # SumShare domain docs
 
-Read the root [glossary](../../GLOSSARY.md) and relevant architecture decision records in `docs/adr/` before exploring. Skip missing files. SumShare has a single domain context.
+Before exploring SumShare for the first time in a session, read the root [glossary](../../GLOSSARY.md) and relevant architecture decision records in `docs/adr/`. Revisit them when they change or you start work in a new area. Skip missing files. SumShare has a single domain context.
 
 Use glossary terms consistently in tickets, tests, and code. Capture agreed definitions in the glossary. Keep proposals in their tickets until resolved.
 

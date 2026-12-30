@@ -6,6 +6,7 @@
     "dev": "pnpm --filter web dev",
     "build": "pnpm --filter web build",
     "preview": "pnpm --filter web preview",
+    "verify": "pnpm check && pnpm test && pnpm build && pnpm test:e2e",
     "check": "prettier --check . && pnpm --filter web check",
     "test": "pnpm --filter web test",
     "test:e2e": "pnpm --filter web test:e2e"
