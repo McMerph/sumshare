@@ -6,7 +6,7 @@ The words SumShare uses for sharing costs. Use them in the app, the code, and th
 
 **Group**
 
-People who track shared costs together, whether for a single event or over time. A group uses one currency. It can also use none, for example to count points. The currency can be changed later at a **conversion rate**.
+People who track shared costs together, whether for a single event or over time. Every group has one currency. People who count points type their own unit, such as `pts`. The currency can be changed later at a **conversion rate**.
 
 **Participant**
 

@@ -2,6 +2,8 @@
 
 Date: 2026-12-23
 
+Superseded on 2026-12-29 by [Run SumShare in the browser](0002-run-sumshare-in-the-browser.md).
+
 SumShare uses one Flutter codebase for Android, iOS, macOS, and Windows, with SQLite for storage. Every feature must work on all four platforms before it is considered done.
 
 We chose Flutter over .NET MAUI, which also covers all four platforms. The first version works offline and doesn't use Firebase, so Flutter's one known gap, described below, doesn't affect it.
